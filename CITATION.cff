@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: "If you use PathoSV, please cite the original Genome Medicine article and record the software revision."
+title: PathoSV
+type: software
+repository-code: "https://github.com/xlilab/PathoSV"
+authors:
+  - family-names: Liu
+    given-names: Xubing
+  - family-names: Shen
+    given-names: Haoyu
+  - family-names: Li
+    given-names: Xin
+    affiliation: Shanghai Institute of Nutrition and Health, Chinese Academy of Sciences
+preferred-citation:
+  type: article
+  title: "Tissue-specific gene dosage disruption is a key feature and pathogenic mechanism of structural variants in the human genome"
+  authors:
+    - {family-names: Liu, given-names: Xubing}
+    - {family-names: Chen, given-names: Zhao}
+    - {family-names: Jiang, given-names: Qian}
+    - {family-names: Shen, given-names: Haoyu}
+    - {family-names: Liu, given-names: Hongyu}
+    - {family-names: Wang, given-names: Zhenguo}
+    - {family-names: Li, given-names: Zhe}
+    - {family-names: Wu, given-names: Jihong}
+    - {family-names: Jiang, given-names: Hong}
+    - {family-names: Li, given-names: Xin}
+  journal: Genome Medicine
+  year: 2026
+  volume: 18
+  doi: 10.1186/s13073-026-01653-7

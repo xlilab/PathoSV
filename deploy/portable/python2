@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+release_root="$(cd -- "$(dirname -- "$0")/.." && pwd -P)"
+export PYTHONHOME="$release_root/legacy-python"
+export LD_LIBRARY_PATH="$release_root/runtime/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+unset PYTHONPATH
+exec "$release_root/legacy-python/bin/python2" "$@"

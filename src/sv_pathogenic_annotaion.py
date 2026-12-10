@@ -1,10 +1,14 @@
-# working environment is sv-anno
+"""Annotate the genes and transcripts affected by structural variants."""
 
-# Import Python Packages
-import numpy as np
-import pandas as pd
 import argparse
 import logging
+
+import numpy as np
+import pandas as pd
+
+from sv_clinvar import clinvar_matches
+from sv_overlap import reference_chromosome
+from sv_results import normalize_tdr
 
 # Logging Set
 logger = logging.getLogger('SV-ANNO')
@@ -55,220 +59,127 @@ select_tissue = args.tissue
 
 if select_tissue != "None":
     if args.tpm_trans != "None":
-        trans_tpm = pd.read_table(args.tpm_trans, low_memory=False)[["ENSG", "ENST", select_tissue]]
+        transcript_tpm = pd.read_table(args.tpm_trans, usecols=["ENSG", "ENST", select_tissue], low_memory=False)
     else:
-        transcript_tpm = pd.read_table("ref_dir/55tissues_p10_v26_transcript_tpm_mean.txt.gz", low_memory=False)[["ENSG", "ENST", select_tissue]]
+        transcript_tpm = pd.read_table("ref_dir/55tissues_p10_v26_transcript_tpm_mean.txt.gz", usecols=["ENSG", "ENST", select_tissue], low_memory=False)
 
-# annotation sv to genome
-tmp_IND = []
-tmp_SYMBOL = []
-tmp_GENE_TYPE = []
-tmp_Consequence = []
-tmp_ENSG = []
-tmp_ENST = []
-tmp_TRANS_TYPE = []
-tmp_TRANS_MANE = []
-tmp_Gnocchi = []
-tmp_MIM = []
-tmp_Phenotypes = []
-tmp_GO_MF = []
-tmp_GO_BP = []
-tmp_GO_CC = []
-tmp_ClinVar_CLNSIG = []
-tmp_ClinVar_CLNDN = []
-tmp_ClinVar_ALLELEID = []
+# Group reference records once. Gnocchi intervals are indexed by start within
+# each chromosome so queries inspect only bins that could overlap the SV.
+genes_by_chrom = dict(iter(hg38_gene.groupby("CHROM", sort=False)))
+exon_indices = hg38_exon.groupby("ENSG", sort=False).indices
+gnocchi_by_chrom = {}
+for chrom, bins in gnocchi_info.groupby("chrom", sort=False):
+    bins = bins.sort_values("start")
+    gnocchi_by_chrom[chrom] = (
+        bins.start.to_numpy(), bins.end.to_numpy(), bins.z.to_numpy(), (bins.end - bins.start).max()
+    )
+del gnocchi_info
+clinvar_by_chrom = dict(iter(clinvar_info.groupby("CHROM", sort=False)))
+clinvar_types = {
+    "INV": ("Inversion",),
+    "DEL": ("Deletion", "copy_number_loss"),
+    "DUP": ("Duplication", "copy_number_gain"),
+    "INS": ("Insertion",),
+}
+for types in tuple(clinvar_types.values()):
+    clinvar_types.update(dict.fromkeys(types, types))
+empty_genes = hg38_gene.iloc[:0]
+empty_clinvar = clinvar_info.iloc[:0]
+empty_exon_indices = np.empty(0, dtype=int)
+clinvar_evidence_by_sv = {}
 
-for i in range(len(sv_info)):
-    # extract same chrom and svtype annotation
-    tmp_sv = sv_info.loc[i, :].copy()
-    
-    if "chr" in tmp_sv.CHROM:
-        tmp_hg38_gene = hg38_gene[hg38_gene.CHROM == tmp_sv.CHROM].copy()
-        tmp_gnocchi_info = gnocchi_info[gnocchi_info.chrom == tmp_sv.CHROM].copy()
-        tmp_clinvar_info = clinvar_info[clinvar_info.CHROM == tmp_sv.CHROM].copy()
-    else:
-        tmp_hg38_gene = hg38_gene[hg38_gene.CHROM == "chr" + tmp_sv.CHROM].copy()
-        tmp_gnocchi_info = gnocchi_info[gnocchi_info.chrom == "chr" + tmp_sv.CHROM].copy()
-        tmp_clinvar_info = clinvar_info[clinvar_info.CHROM == "chr" + tmp_sv.CHROM].copy()
-        
-    if tmp_sv.SVTYPE in ["INV", "Inversion"]:
-        tmp_clinvar_info = tmp_clinvar_info[tmp_clinvar_info.SVTYPE == "Inversion"]
-    elif tmp_sv.SVTYPE in ["DEL", "Deletion", "copy_number_loss"]:
-        tmp_clinvar_info = tmp_clinvar_info[tmp_clinvar_info.SVTYPE.isin(["Deletion", "copy_number_loss"])]
-    elif tmp_sv.SVTYPE in ["DUP", "Duplication", "copy_number_gain"]:
-        tmp_clinvar_info = tmp_clinvar_info[tmp_clinvar_info.SVTYPE.isin(["Duplication", "copy_number_gain"])]
-    elif tmp_sv.SVTYPE in ["INS", "Insertion"]:
-        tmp_clinvar_info = tmp_clinvar_info[tmp_clinvar_info.SVTYPE.isin(["Duplication", "copy_number_gain"])]
-    else:
-        logger.error("SVTYPE is unrecognizable")
-        
-    # overlap with gene
-    if tmp_sv.SVTYPE == "INS":
-        # only annote the start location of insertion variants
-        tmp_hg38_gene["e1e2"] = np.sign(tmp_hg38_gene.END-tmp_sv.START)
-        tmp_hg38_gene["e1s2"] = np.sign(tmp_hg38_gene.END-tmp_sv.START)
-        tmp_hg38_gene["e2s1"] = np.sign(tmp_sv.START-tmp_hg38_gene.START)
-        tmp_hg38_gene["s2s1"] = np.sign(tmp_sv.START-tmp_hg38_gene.START)
+# Collect transcript-level annotations before adding the tissue expression.
+gene_columns = ["MIM", "Phenotypes", "GO_MF", "GO_BP", "GO_CC"]
+annotation_columns = [
+    "IND", "SYMBOL", "GENE_TYPE", "Consequence", "ENSG", "ENST", "TRANS_TYPE", "MANE",
+    "Gnocchi", *gene_columns, "ClinVar_CLNSIG", "ClinVar_CLNDN", "ClinVar_ALLELEID",
+]
+annotations = []
 
-        tmp_gnocchi_info["e1e2"] = np.sign(tmp_gnocchi_info.end-tmp_sv.END)
-        tmp_gnocchi_info["e1s2"] = np.sign(tmp_gnocchi_info.end-tmp_sv.START)
-        tmp_gnocchi_info["e2s1"] = np.sign(tmp_sv.END-tmp_gnocchi_info.start)
-        tmp_gnocchi_info["s2s1"] = np.sign(tmp_sv.START-tmp_gnocchi_info.start)
-    else:
-        tmp_hg38_gene["e1e2"] = np.sign(tmp_hg38_gene.END-tmp_sv.END)
-        tmp_hg38_gene["e1s2"] = np.sign(tmp_hg38_gene.END-tmp_sv.START)
-        tmp_hg38_gene["e2s1"] = np.sign(tmp_sv.END-tmp_hg38_gene.START)
-        tmp_hg38_gene["s2s1"] = np.sign(tmp_sv.START-tmp_hg38_gene.START)
+for variant in sv_info.itertuples(index=False):
+    chrom = reference_chromosome(variant.CHROM)
+    gene_end = variant.START if variant.SVTYPE == "INS" else variant.END
+    exon_end = variant.START if variant.SVTYPE in {"INS", "Insertion"} else variant.END
+    chrom_genes = genes_by_chrom.get(chrom, empty_genes)
+    # Include touching gene boundaries as in the original annotation.
+    overlapping_genes = chrom_genes.loc[
+        (chrom_genes.START <= gene_end) & (chrom_genes.END >= variant.START)
+    ]
 
-        tmp_gnocchi_info["e1e2"] = np.sign(tmp_gnocchi_info.end-tmp_sv.END)
-        tmp_gnocchi_info["e1s2"] = np.sign(tmp_gnocchi_info.end-tmp_sv.START)
-        tmp_gnocchi_info["e2s1"] = np.sign(tmp_sv.END-tmp_gnocchi_info.start)
-        tmp_gnocchi_info["s2s1"] = np.sign(tmp_sv.START-tmp_gnocchi_info.start)
+    gnocchi_score = np.nan
+    if chrom in gnocchi_by_chrom:
+        starts, ends, scores, max_width = gnocchi_by_chrom[chrom]
+        left = starts.searchsorted(variant.START - max_width)
+        right = starts.searchsorted(variant.END, side="right")
+        overlap_scores = scores[left:right][ends[left:right] >= variant.START]
+        known_scores = overlap_scores[~np.isnan(overlap_scores)]
+        if known_scores.size:
+            gnocchi_score = known_scores.max()
 
-        
-    # extract overlap annotation
-    tmp_overlap_gene_list = tmp_hg38_gene[~(((tmp_hg38_gene.e1e2 < 0) & (tmp_hg38_gene.e1s2 < 0) &
-                                             (tmp_hg38_gene.s2s1 > 0) & (tmp_hg38_gene.e2s1 > 0)) |
-                                            ((tmp_hg38_gene.e1e2 > 0) & (tmp_hg38_gene.e1s2 > 0) &
-                                             (tmp_hg38_gene.s2s1 < 0) & (tmp_hg38_gene.e2s1 < 0)))].copy()
-    
-    tmp_gnocchi_info = tmp_gnocchi_info[~(((tmp_gnocchi_info.e1e2 < 0) & (tmp_gnocchi_info.e1s2 < 0) &
-                                           (tmp_gnocchi_info.s2s1 > 0) & (tmp_gnocchi_info.e2s1 > 0)) |
-                                          ((tmp_gnocchi_info.e1e2 > 0) & (tmp_gnocchi_info.e1s2 > 0) &
-                                           (tmp_gnocchi_info.s2s1 < 0) & (tmp_gnocchi_info.e2s1 < 0)))].copy()
-    tmp_gnocchi_score = tmp_gnocchi_info.z.max()
-    
-    if len(tmp_clinvar_info) == 0:
-        tmp_clinvar_sig = "-"
-        tmp_clinvar_pheno = "-"
-        tmp_clinvar_id = "-"
-    else:
-        tmp_clinvar_info["e1e2"] = np.sign(tmp_clinvar_info.END-tmp_sv.END)
-        tmp_clinvar_info["e1s2"] = np.sign(tmp_clinvar_info.END-tmp_sv.START)
-        tmp_clinvar_info["e2s1"] = np.sign(tmp_sv.END-tmp_clinvar_info.START)
-        tmp_clinvar_info["s2s1"] = np.sign(tmp_sv.START-tmp_clinvar_info.START)
-            
-        tmp_clinvar_var_list = tmp_clinvar_info[~(((tmp_clinvar_info.e1e2 < 0) & (tmp_clinvar_info.e1s2 < 0) & 
-                                                   (tmp_clinvar_info.s2s1 > 0) & (tmp_clinvar_info.e2s1 > 0)) |
-                                                  ((tmp_clinvar_info.e1e2 > 0) & (tmp_clinvar_info.e1s2 > 0) & 
-                                                   (tmp_clinvar_info.s2s1 < 0) & (tmp_clinvar_info.e2s1 < 0)))].copy()
-        if len(tmp_clinvar_var_list) == 0:
-            tmp_clinvar_sig = "-"
-            tmp_clinvar_pheno = "-"
-            tmp_clinvar_id = "-"
-        elif len(tmp_clinvar_var_list) > 0:
-            def calculate_overlap_percent(tmp_row):
-                return (min([tmp_row.END, tmp_sv.END]) - max([tmp_row.START, tmp_sv.START])) / max([(tmp_row.END - tmp_row.START), (tmp_sv.END - tmp_sv.START)])
-            tmp_clinvar_var_list["overlap_percent"] = tmp_clinvar_var_list.apply(calculate_overlap_percent, axis=1)
-            tmp_clinvar_var_list_filter = tmp_clinvar_var_list.loc[tmp_clinvar_var_list.overlap_percent >0.8].copy()
-            if len(tmp_clinvar_var_list_filter) > 0:
-                tmp_clinvar_sig = tmp_clinvar_var_list_filter.CLNSIG.tolist()[0]
-                tmp_clinvar_pheno = tmp_clinvar_var_list_filter.CLNDN.tolist()[0]
-                tmp_clinvar_id = tmp_clinvar_var_list_filter.ALLELEID.tolist()[0]
-            else:
-                tmp_clinvar_sig = "-"
-                tmp_clinvar_pheno = "-"
-                tmp_clinvar_id = "-"
-    
-    # add annotation by transcript
-    if len(tmp_overlap_gene_list) > 0:
-        for j in tmp_overlap_gene_list.index:
-            if ((tmp_overlap_gene_list.loc[j, "e1e2"] < 0) &
-                (tmp_overlap_gene_list.loc[j, "e1s2"] > 0) &
-                (tmp_overlap_gene_list.loc[j, "s2s1"] < 0) &
-                (tmp_overlap_gene_list.loc[j, "e2s1"] > 0)):
-                tmp_hg38_exon = hg38_exon[hg38_exon.ENSG == tmp_overlap_gene_list.loc[j, "ENSG"]].copy()
-                for k in tmp_hg38_exon.loc[tmp_hg38_exon["ENSG"] == tmp_overlap_gene_list.loc[j, "ENSG"], "ENST"]:
-                    tmp_IND.append(tmp_sv.IND)
-                    tmp_SYMBOL.append(tmp_overlap_gene_list.loc[j, "SYMBOL"])
-                    tmp_GENE_TYPE.append(tmp_overlap_gene_list.loc[j, "GENE_TYPE"])
-                    tmp_Consequence.append("Overlap all gene")
-                    tmp_ENSG.append(tmp_overlap_gene_list.loc[j, "ENSG"])
-                    tmp_ENST.append(k)	    
-                    tmp_TRANS_TYPE.append(tmp_hg38_exon.loc[tmp_hg38_exon.ENST == k, "TRANS_TYPE"].unique().tolist()[0])
-                    tmp_TRANS_MANE.append(tmp_hg38_exon.loc[tmp_hg38_exon.ENST == k, "MANE"].unique().tolist()[0])
-                    tmp_Gnocchi.append(tmp_gnocchi_score)
-                    tmp_MIM.append(tmp_overlap_gene_list.loc[j, "MIM"])
-                    tmp_Phenotypes.append(tmp_overlap_gene_list.loc[j, "Phenotypes"])
-                    tmp_GO_MF.append(tmp_overlap_gene_list.loc[j, "GO_MF"])
-                    tmp_GO_BP.append(tmp_overlap_gene_list.loc[j, "GO_BP"])
-                    tmp_GO_CC.append(tmp_overlap_gene_list.loc[j, "GO_CC"])
-                    tmp_ClinVar_CLNSIG.append(tmp_clinvar_sig)
-                    tmp_ClinVar_CLNDN.append(tmp_clinvar_pheno)
-                    tmp_ClinVar_ALLELEID.append(tmp_clinvar_id)
-            else:
-                tmp_hg38_exon = hg38_exon[hg38_exon.ENSG == tmp_overlap_gene_list.loc[j, "ENSG"]].copy()
-                if tmp_sv.SVTYPE in ["INS","Insertion"]:
-                    tmp_hg38_exon["e1s2"] = np.sign(tmp_hg38_exon.END-tmp_sv.START)
-                    tmp_hg38_exon["e2s1"] = np.sign(tmp_sv.START-tmp_hg38_exon.START)
-                else:
-                    tmp_hg38_exon["e1s2"] = np.sign(tmp_hg38_exon.END-tmp_sv.START)
-                    tmp_hg38_exon["e2s1"] = np.sign(tmp_sv.END-tmp_hg38_exon.START)
-                tmp_hg38_exon["Condition"] = tmp_hg38_exon.e1s2 * tmp_hg38_exon.e2s1
-                if len(tmp_hg38_exon.loc[tmp_hg38_exon.Condition > 0,]) > 0:
-                    for k in tmp_hg38_exon[tmp_hg38_exon.Condition > 0]["ENST"].unique():
-                        tmp_IND.append(tmp_sv.IND)
-                        tmp_SYMBOL.append(tmp_overlap_gene_list.loc[j, "SYMBOL"])
-                        tmp_GENE_TYPE.append(tmp_overlap_gene_list.loc[j, "GENE_TYPE"])
-                        tmp_Consequence.append("Overlap " + str(", ".join(m for m in tmp_hg38_exon.loc[tmp_hg38_exon.ENST == k, "CLASS"].unique())))
-                        tmp_ENSG.append(tmp_overlap_gene_list.loc[j, "ENSG"])
-                        tmp_ENST.append(k)
-                        tmp_TRANS_TYPE.append(tmp_hg38_exon.loc[tmp_hg38_exon.ENST == k, "TRANS_TYPE"].unique().tolist()[0])
-                        tmp_TRANS_MANE.append(tmp_hg38_exon.loc[tmp_hg38_exon.ENST == k, "MANE"].unique().tolist()[0])
-                        tmp_Gnocchi.append(tmp_gnocchi_score)
-                        tmp_MIM.append(tmp_overlap_gene_list.loc[j, "MIM"])
-                        tmp_Phenotypes.append(tmp_overlap_gene_list.loc[j, "Phenotypes"])
-                        tmp_GO_MF.append(tmp_overlap_gene_list.loc[j, "GO_MF"])
-                        tmp_GO_BP.append(tmp_overlap_gene_list.loc[j, "GO_BP"])
-                        tmp_GO_CC.append(tmp_overlap_gene_list.loc[j, "GO_CC"])
-                        tmp_ClinVar_CLNSIG.append(tmp_clinvar_sig)
-                        tmp_ClinVar_CLNDN.append(tmp_clinvar_pheno)
-                        tmp_ClinVar_ALLELEID.append(tmp_clinvar_id)
-                else:
-                    tmp_IND.append(tmp_sv.IND)
-                    tmp_SYMBOL.append(tmp_overlap_gene_list.loc[j, "SYMBOL"])
-                    tmp_GENE_TYPE.append(tmp_overlap_gene_list.loc[j, "GENE_TYPE"])
-                    tmp_Consequence.append("Overlap intron")
-                    tmp_ENSG.append(tmp_overlap_gene_list.loc[j, "ENSG"])
-                    tmp_ENST.append("-")
-                    tmp_TRANS_TYPE.append("-")
-                    tmp_TRANS_MANE.append("-")
-                    tmp_Gnocchi.append(tmp_gnocchi_score)
-                    tmp_MIM.append(tmp_overlap_gene_list.loc[j, "MIM"])
-                    tmp_Phenotypes.append(tmp_overlap_gene_list.loc[j, "Phenotypes"])
-                    tmp_GO_MF.append(tmp_overlap_gene_list.loc[j, "GO_MF"])
-                    tmp_GO_BP.append(tmp_overlap_gene_list.loc[j, "GO_BP"])
-                    tmp_GO_CC.append(tmp_overlap_gene_list.loc[j, "GO_CC"])
-                    tmp_ClinVar_CLNSIG.append(tmp_clinvar_sig)
-                    tmp_ClinVar_CLNDN.append(tmp_clinvar_pheno)
-                    tmp_ClinVar_ALLELEID.append(tmp_clinvar_id)
+    chrom_clinvar = clinvar_by_chrom.get(chrom, empty_clinvar)
+    variant_types = clinvar_types.get(variant.SVTYPE)
+    if variant_types is None:
+        logger.error("Unrecognized SVTYPE: %s", variant.SVTYPE)
+        variant_types = ()
+    significance, phenotype, allele, match_status, evidence = clinvar_matches(
+        chrom_clinvar.loc[chrom_clinvar.SVTYPE.isin(variant_types)], variant.START, variant.END
+    )
+    clinvar_evidence_by_sv[variant.IND] = (match_status, evidence)
+    clinvar_summary = (significance, phenotype, allele)
 
-    else:
-        tmp_IND.append(tmp_sv.IND)
-        tmp_SYMBOL.append("-")
-        tmp_GENE_TYPE.append("-")
-        tmp_Consequence.append("Overlap intergenic")
-        tmp_ENSG.append("-")
-        tmp_ENST.append("-")
-        tmp_TRANS_TYPE.append("-")
-        tmp_TRANS_MANE.append("-")
-        tmp_Gnocchi.append(tmp_gnocchi_score)
-        tmp_MIM.append("-")
-        tmp_Phenotypes.append("-")
-        tmp_GO_MF.append("-")
-        tmp_GO_BP.append("-")
-        tmp_GO_CC.append("-")
-        tmp_ClinVar_CLNSIG.append(tmp_clinvar_sig)
-        tmp_ClinVar_CLNDN.append(tmp_clinvar_pheno)
-        tmp_ClinVar_ALLELEID.append(tmp_clinvar_id)
+    if overlapping_genes.empty:
+        annotations.append((
+            variant.IND, "-", "-", "Overlap intergenic", "-", "-", "-", "-",
+            gnocchi_score, *(["-"] * len(gene_columns)), *clinvar_summary,
+        ))
+        continue
 
-result_anno_df = pd.DataFrame({"IND": tmp_IND,"SYMBOL": tmp_SYMBOL, "GENE_TYPE": tmp_GENE_TYPE, "Consequence": tmp_Consequence,
-                               "ENSG": tmp_ENSG, "ENST": tmp_ENST, "TRANS_TYPE": tmp_TRANS_TYPE,"MANE": tmp_TRANS_MANE,"Gnocchi": tmp_Gnocchi, 
-                               "MIM": tmp_MIM, "Phenotypes": tmp_Phenotypes,"GO_MF": tmp_GO_MF, "GO_BP": tmp_GO_BP, "GO_CC": tmp_GO_CC,
-                               "ClinVar_CLNSIG": tmp_ClinVar_CLNSIG, "ClinVar_CLNDN": tmp_ClinVar_CLNDN,
-                               "ClinVar_ALLELEID": tmp_ClinVar_ALLELEID})
+    for gene in overlapping_genes.itertuples(index=False):
+        exons = hg38_exon.iloc[exon_indices.get(gene.ENSG, empty_exon_indices)]
+        gene_details = tuple(getattr(gene, column) for column in gene_columns)
+        if variant.START < gene.START and gene.END < gene_end:
+            consequence = "Overlap all gene"
+            # Keep exon-order multiplicity in the direct genome-only output.
+            transcript_ids = exons.ENST
+        else:
+            # The GENCODE snapshot supplies exon intervals. For INS, test
+            # the breakpoint. Overlap excludes touching exon boundaries.
+            overlapping_exons = exons.loc[
+                (exons.END > variant.START) & (exons.START < exon_end)
+            ]
+            if overlapping_exons.empty:
+                annotations.append((
+                    variant.IND, gene.SYMBOL, gene.GENE_TYPE, "Overlap intron", gene.ENSG,
+                    "-", "-", "-", gnocchi_score, *gene_details, *clinvar_summary,
+                ))
+                continue
+            consequence = None
+            transcript_ids = overlapping_exons.ENST.unique()
+
+        if not len(transcript_ids):
+            continue
+        transcript_details = exons.drop_duplicates("ENST").set_index("ENST")[["TRANS_TYPE", "MANE"]]
+        if consequence is None:
+            transcript_classes = exons.groupby("ENST", sort=False).CLASS.agg(
+                lambda classes: ", ".join(classes.unique())
+            )
+        for transcript_id in transcript_ids:
+            transcript_type, mane = transcript_details.loc[transcript_id]
+            affected_region = consequence or "Overlap " + transcript_classes[transcript_id]
+            annotations.append((
+                variant.IND, gene.SYMBOL, gene.GENE_TYPE, affected_region, gene.ENSG,
+                transcript_id, transcript_type, mane,
+                gnocchi_score, *gene_details, *clinvar_summary,
+            ))
+
+result_anno_df = pd.DataFrame(annotations, columns=annotation_columns)
+result_anno_df = result_anno_df.astype({"IND": str, "ENST": str, "ENSG": str, "Consequence": str})
 result_df = pd.merge(left=sv_info, right=result_anno_df, on="IND")
-del(result_anno_df)
+del result_anno_df
+for position, column in enumerate(("ClinVar_match_status", "ClinVar_matches")):
+    result_df[column] = result_df.IND.map({
+        variant: match[position] for variant, match in clinvar_evidence_by_sv.items()
+    })
 
 
 # add tpm annotation
@@ -276,59 +187,48 @@ if select_tissue != "None":
     result_df_tpm = pd.merge(left=result_df, right=transcript_tpm[["ENST", select_tissue]], on="ENST", how="left")
 
     result_df_tpm.loc[result_df_tpm.Consequence.str.contains("exon"),"Consequence"] = "Overlap exon"
-    result_df_tpm_unique = result_df_tpm[sv_info.columns.tolist() + ["SYMBOL", "ENSG", "GENE_TYPE", "Consequence", "Gnocchi","MIM","Phenotypes","GO_MF", "GO_BP", "GO_CC","ClinVar_CLNSIG", "ClinVar_CLNDN", "ClinVar_ALLELEID"]].drop_duplicates()
+    result_df_tpm_unique = result_df_tpm[sv_info.columns.tolist() + ["SYMBOL", "ENSG", "GENE_TYPE", "Consequence", "Gnocchi","MIM","Phenotypes","GO_MF", "GO_BP", "GO_CC","ClinVar_CLNSIG", "ClinVar_CLNDN", "ClinVar_ALLELEID", "ClinVar_match_status", "ClinVar_matches"]].drop_duplicates()
     result_df_tpm_unique.index = range(len(result_df_tpm_unique))
 
-    contain_mane_trans = []
-    tpm_sum_truncated = []
-    tpm_sum_all = []
-    tpm_percent = []
-    tpm_rank = []
+    result_expression = []
+    affected_by_pair = result_df_tpm.groupby(["IND", "ENSG"], sort=False).indices
+    expression_by_gene = transcript_tpm.groupby("ENSG", sort=False).indices
+    for row in result_df_tpm_unique.itertuples(index=False):
+        affected = result_df_tpm.iloc[affected_by_pair[row.IND, row.ENSG]][
+            ["ENST", "MANE", select_tissue]
+        ].drop_duplicates()
+        mane = "MANE"
+        if (affected.MANE == "-").all():
+            mane = "-"
+        elif (affected.MANE == "OTHER").all():
+            mane = "OTHER"
 
-    for i in range(len(result_df_tpm_unique)):
-        #ind_val = result_df_tpm_unique.iloc[i, :].IND
-        #ensg_val = result_df_tpm_unique.iloc[i, :].ENSG
+        if row.Consequence in {"Overlap intron", "Overlap intergenic"}:
+            result_expression.append((mane, "-", "-", "-", "-", "-"))
+            continue
 
-        
-        tmp_trans_tpm_df = result_df_tpm.loc[(result_df_tpm.IND == result_df_tpm_unique.iloc[i,:].IND) & (result_df_tpm.ENSG == result_df_tpm_unique.iloc[i,:].ENSG), ["ENST","MANE", select_tissue]].drop_duplicates().copy()
+        gene_expression = transcript_tpm.iloc[expression_by_gene.get(row.ENSG, empty_exon_indices)]
+        affected_tpm = affected[select_tissue].sum()
+        total_tpm = gene_expression[select_tissue].sum()
+        affected_rank = gene_expression[select_tissue].rank(ascending=False).loc[
+            gene_expression.ENST.isin(affected.ENST)
+        ].min()
 
-        if(tmp_trans_tpm_df['MANE'] == '-').all():
-            contain_mane_trans.append("-")
-        elif(tmp_trans_tpm_df['MANE'] == 'OTHER').all():
-            contain_mane_trans.append("OTHER")
-        else:
-            contain_mane_trans.append("MANE")
+        # Preserve the published display precision. Prioritization uses the
+        # ratio computed from the expression sums before display rounding.
+        displayed_affected = round(affected_tpm, 3)
+        displayed_total = round(total_tpm, 3)
+        displayed_tdr = round(displayed_affected / displayed_total, 2) if displayed_total else 0
+        raw_tdr = normalize_tdr(affected_tpm / total_tpm) if total_tpm > 0 else "-"
+        result_expression.append((
+            mane, displayed_affected, displayed_total, displayed_tdr, raw_tdr,
+            int(affected_rank) if pd.notna(affected_rank) else "NAN",
+        ))
 
-        if (result_df_tpm_unique.loc[i,"Consequence"] != "Overlap intron") & (result_df_tpm_unique.loc[i,"Consequence"] != "Overlap intergenic"):
-            tmp_gene_tpm_df = transcript_tpm.loc[transcript_tpm.ENSG == result_df_tpm_unique.iloc[i,:].ENSG, ["ENST", select_tissue]]
-            tmp_sum_truncated = round(tmp_trans_tpm_df[select_tissue].sum(),3)
-            tmp_sum_all = round(tmp_gene_tpm_df[select_tissue].sum(),3)
-            tmp_gene_tpm_df["Rank"] = tmp_gene_tpm_df[select_tissue].rank(ascending=False).astype(int)
-            if len(tmp_gene_tpm_df.loc[tmp_gene_tpm_df.ENST.isin(tmp_trans_tpm_df.ENST),]) > 0:
-                tmp_truncated_top_rank = min(tmp_gene_tpm_df.loc[tmp_gene_tpm_df.ENST.isin(tmp_trans_tpm_df.ENST),"Rank"])
-            else:
-                tmp_truncated_top_rank = "NAN"
-            if ((tmp_sum_all == 0)):
-                tpm_sum_truncated.append(tmp_sum_truncated)
-                tpm_sum_all.append(tmp_sum_all)
-                tpm_percent.append(0)
-                tpm_rank.append(tmp_truncated_top_rank)
-            else:
-                tpm_sum_truncated.append(tmp_sum_truncated)
-                tpm_sum_all.append(tmp_sum_all)
-                tpm_percent.append(round(tmp_sum_truncated/tmp_sum_all, 2))
-                tpm_rank.append(tmp_truncated_top_rank)
-        else:
-            tpm_sum_truncated.append("-")
-            tpm_sum_all.append("-")
-            tpm_percent.append("-")
-            tpm_rank.append("-")
-
-    tpm_percent_df = pd.DataFrame({"MANE": contain_mane_trans,
-				   "Sum_truncated_trascript_TPM": tpm_sum_truncated,
-                                   "Gene_TPM": tpm_sum_all,
-                                   "TDR": tpm_percent,
-                                   "Top_truncated_trascript_TPM_rank": tpm_rank})
+    tpm_percent_df = pd.DataFrame(result_expression, columns=[
+        "MANE", "Sum_truncated_trascript_TPM", "Gene_TPM", "TDR", "TDR_raw",
+        "Top_truncated_trascript_TPM_rank",
+    ])
     result_df_tpm_unique.index = range(len(result_df_tpm_unique))
     result_df_tpm_unique_tpm_percent_df = pd.concat([result_df_tpm_unique, tpm_percent_df], axis=1)
     

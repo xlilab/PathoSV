@@ -1,241 +1,163 @@
-# PathoSV: A Transcriptome-Aware Framework for Prioritizing Pathogenic Structural Variants
+# PathoSV
 
-[![Python Version](https://img.shields.io/badge/python-3.x-blue.svg)](https://www.python.org/)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+**Tissue-specific gene dosage disruption by structural variants**
 
-**PathoSV** is a computational framework to identify and prioritize pathogenic structural variants (SVs) by quantifying their dosage-disrupting impact within a specific tissue context. It is particularly effective for diagnosing rare genetic disorders, such as neurodegenerative conditions.
+Scientific maintenance at the **Xin Li Lab, Shanghai Institute of Nutrition and Health, Chinese Academy of Sciences**.
 
-<img width="872" height="497" alt="PathoSV" src="https://github.com/user-attachments/assets/b54acf68-da49-46e4-bee6-67cd44fb2bb0" />
+PathoSV uses the Transcript Disruption Ratio (TDR) to estimate how much of a gene's expression comes from transcripts affected by a structural variant (SV) in a specified tissue. The workflow produces research candidates for review together with underlying read, segregation, and phenotype evidence. The method and clinical cohort analyses are described in Liu et al., *Genome Medicine* (2026). [Original article](https://doi.org/10.1186/s13073-026-01653-7)
 
-### Live Web Server
-For users who prefer a graphical interface or do not wish to install the tool locally, we provide a user-friendly web server:
-**[https://www.biosino.org/pathosv/](https://www.biosino.org/pathosv/)**
+## Run from FASTQ or BAM
 
-The web server includes an advanced feature using a Retrieval-Augmented Generation (RAG) framework with the DeepSeek Large Language Model to synthesize literature evidence and aid in interpreting potential relationships between an SV, the affected gene, and clinical phenotypes.
+The evaluation workflow takes either paired-end short-read WGS FASTQs or an existing coordinate-sorted, single-sample WGS BAM against the same GRCh38 reference. It starts SV calling automatically. The source package includes a Linux x86-64 container recipe for one-time provisioning by the receiving technical team.
 
-## Table of Contents
-- [Introduction](#introduction)
-- [Framework Overview](#framework-overview)
-- [Installation](#installation)
-- [Annotation Data](#annotation-data)
-- [Usage Workflow](#usage-workflow)
-  - [Step 1: SV Calling and Quality Control (QC)](#step-1-sv-calling-and-quality-control-qc)
-  - [Step 2 (Optional): SV Merging and Pre-processing](#step-2-optional-sv-merging-and-pre-processing)
-  - [Step 3: Background Allele Frequency (AF) Annotation](#step-3-background-allele-frequency-af-annotation)
-  - [Step 4: Pathogenicity Annotation](#step-4-pathogenicity-annotation)
-- [Example Output](#example-output)
-- [Repository Structure](#repository-structure)
-- [Data and Code Availability](#data-and-code-availability)
-- [How to Cite](#how-to-cite)
+**Evaluation scope.** The automated intake profile uses Manta 1.6.0 and the PathoSV annotation engine. The paper used additional orthogonal evidence from LUMPY and CNVnator, Paragraph re-genotyping and exclusion of problematic regions. Apply release acceptance separately to each profile. The package currently has a regional synthetic FASTQ/BAM smoke test and a historical annotation regression. Whole-genome benchmarking and independent institutional acceptance are pending. [Paper methods](https://doi.org/10.1186/s13073-026-01653-7)
 
-## Introduction
+### Install an offline evaluation bundle
 
-Structural variants (SVs) are significant contributors to human genetic diversity and disease, but identifying which variants are pathogenic remains a critical challenge in genomics. The pathogenicity of an SV is fundamentally tied to its effect on gene dosage within a relevant biological context.
+The institution's technical team can use the prebuilt Linux x86-64 bundle from the same PathoSV release record. Extract the archive to its final location, initialize it once, and configure the institution's validated PathoSV annotation directory and GRCh38 reference. A downloaded archive can be checked with its matching SHA-256 file.
 
-PathoSV addresses this challenge by implementing a "transcriptome-aware" strategy. It moves beyond simple variant calling to a quantitative assessment of dosage disruption. We introduce **Transcript Disruption Ratio (TDR)**, a metric that quantifies the proportion of a gene's functional transcript output (in a specific tissue) that is disrupted by an SV. By integrating tissue-specific expression data, PathoSV can effectively prioritize SVs most likely to be pathogenic.
-
-## Framework Overview
-
-The PathoSV workflow is a rigorous, multi-step filtering cascade designed to systematically isolate candidate dosage-disrupting SVs from tens of thousands of raw calls.
-
-1.  **High-Sensitivity SV Detection:** The framework begins with enhanced SV detection by integrating evidence from complementary callers (e.g., Manta, CNVnator, Lumpy) that leverage both breakpoint (BP) and read-depth (RD) signals.
-2.  **Population Filtering:** A stringent filter removes common polymorphisms by leveraging allele frequencies from large-scale, multi-ancestral reference cohorts (1000 Genomes Project East Asian and GTEx European). Rare variants are defined as those with a combined background allele frequency < 0.01.
-3.  **Transcriptome-Aware Prioritization:** The final and most crucial step uses the tissue-specific **Transcript Disruption Ratio (TDR)** to prioritize variants with the highest predicted functional impact. A TDR > 0.25 is used as the threshold to identify variants with a substantial biological effect.
-
-This cascade dramatically reduces the number of candidates, leaving an average of only 2-5 high-confidence SVs per individual for final clinical interpretation.
-
-## Installation
-
-PathoSV is written in Python 3 and requires the `numpy` and `pandas` libraries.
-
-1.  Clone the repository:
-    ```bash
-    git clone [https://github.com/xlilab/PathoSV.git](https://github.com/xlilab/PathoSV.git)
-    cd PathoSV
-    ```
-2.  Ensure dependencies are installed:
-    ```bash
-    pip install numpy pandas
-    ```
-
-## Annotation Data
-
-The annotation scripts require several reference data files. These files should be placed in a directory named `ref_dir/` within your working directory.
-
--   **`1KGP-GTEx.SV.max_AF.hg38.txt`**: Background SV allele frequency database from 196 East Asian (1KGP) and 838 European (GTEx) individuals. Contains columns: `CHROM`, `START`, `END`, `SVTYPE`, `SVLEN`, `Background_AF`.
--   **`gene_gencodev26_OMIM_GO_info.txt`**: Gene annotation file combining information from GENCODE v26, OMIM, and Gene Ontology (GO).
--   **`gencode.v26.annotation_exon_info_with_mane.txt`**: Exon and transcript annotation from GENCODE v26. Contains 10 columns including `CHROM`, `CLASS`, `START`, `END`, `ENSG`, `ENST`, `GENE_TYPE`, `SYMBOL`, `TRANS_TYPE`, `MANE`.
--   **`constraint_z_genome_1kb.qc.download.txt.gz`**: Gnocchi genomic constraint scores (z-scores).
--   **`55tissues_p10_v26_transcript_tpm_mean.txt`**: Mean transcript TPM values across 55 tissues (54 from GTEx v8 + retina).
--   **`14tissues_long_reads_v26_transcript_tpm_mean_from_gtex_v9.txt.gz`**: Mean transcript TPM values across 14 tissues from GTEx v9 long read RNASeq.
--   **`clinvar_20241027_sv_info.txt`**: SV information from the ClinVar database, including columns `CHROM`, `START`, `END`, `SVTYPE`, `CLNSIG`, `CLNDN`.
--   **`MoDs_scores.txt.gz`**: Map of Dosage sensitivity scores for tissue-specific gene constraint assessment. Available from the [xlilab/MoDs](https://github.com/xlilab/MoDs) repository.
-
-**Note:** You can use your own custom annotation files, but they must adhere to the same format and column structure.
-
-## Usage Workflow
-
-### Step 1: SV Calling and Quality Control (QC)
-
-Accurate downstream analysis begins with high-quality SV calls. While **Manta** is a leading tool known for its speed and precise breakpoint detection, its reliance on paired-end and split-read evidence can lead to **false-positive** deletions and duplications because it doesn't use a read-depth strategy. 
-
-To enhance accuracy, our workflow integrates evidence from complementary tools to filter Manta's output. We use the read-depth based callers **CNVnator** and **Lumpy**, along with the SV re-genotyper **Paragraph**, to remove false-positive variants and produce a high-confidence callset.
-
-<img width="2012" height="1070" alt="FigureS_QC" src="https://github.com/user-attachments/assets/52d01a31-811b-48d1-854b-9b47482e14c0" />
-
-
-#### QC Workflow Overview
-
-1.  **Initial Calling**: Perform SV calling on each sample using **Manta**, **Lumpy**, and **CNVnator**.
-2.  **Information Extraction**: Use `bedtools` to extract key information (chromosome, start, end, SV type, and length) from the Lumpy and CNVnator VCF files.
-3.  **Partition Manta Calls**: Split the Manta SV calls into two groups based on length: those less than 200 bp and those 200 bp or greater.
-4.  **Re-genotype Short SVs**: Input the short SVs (< 200 bp) into **Paragraph** for re-genotyping to confirm their presence.
-5.  **Filter and Annotate**: Process the Manta calls, Lumpy/CNVnator data, and Paragraph output using our custom `manta_qc.py` script. This script applies the filtering logic and produces two headerless VCF files: one with filter annotations (`*_mark_no_header.vcf`) and another with only the filtered, high-confidence calls (`*_filtered_no_header.vcf`).
-6.  **Finalize VCFs**: Add the original VCF headers back to the two output files.
-
-The complete bash script for this pipeline can be found in `code/filter_manta_sv_pipeline.sh`, and the core Python logic is in `code/manta_qc.py`.
-
-### Step 2 (Optional): SV Merging and Pre-processing
-
-Before annotation, it is common to merge SV callsets from multiple samples or callers.
-
-**SV Merging with Jasmine**
-
-Jasmine consolidates SVs of the same type that have a significant reciprocal overlap across different samples.
-
-```bash
-# Create a file listing all VCF files to be merged
-ls *.vcf > sample_files.txt
-
-# Run Jasmine to merge the VCFs
-# Key parameters include the file list, output file name, and overlap requirements.
-jasmine file_list=sample_files.txt \
-        out_file=merged_svs.vcf \
-        --spec_overlap=0.8 \
-        --threads=8
+```sh
+tar -xzf PathoSV-0.9.0-rc.1-linux-x86_64.tar.gz
+cd PathoSV-0.9.0-rc.1-linux-x86_64
+./bin/pathosv init
+export PATHOSV_ANNOTATION_DIR=/institution/pathosv/annotation
+./bin/pathosv doctor
+./bin/pathosv prepare-reference --fasta /institution/ref/GRCh38.fa \
+  --output /institution/ref/reference.json
+./bin/pathosv doctor --reference /institution/ref/reference.json
 ```
 
+Prepare the uncompressed chr-prefixed GRCh38 FASTA and its indexes together with `reference.json`. Use the exact FASTA that was used to align an existing BAM. `--fasta` takes the sequence file during preparation. `--reference` takes the generated JSON during analysis. `PATHOSV_ANNOTATION_DIR` points to the seven separate annotation files listed in the release checksum file, including the population AF and tissue expression references. Both the portable runtime doctor and each analysis verify the seven files against `annotation_files.sha256` and validate their headers.
 
+Use `doctor --reference` to verify the prepared alignment reference before opening a task to analysts. When the institution already has trusted indexes for the same FASTA, add `--reuse-indices` to reference preparation. For BAM-only installations, add `--bam-only` to both `prepare-reference` and `doctor --reference` to skip BWA indexes while verifying the FASTA and its `.fai`. A writable reference staging directory may use symbolic links to the institution's source FASTA and indexes.
 
-### Filtering Problematic Regions
+The packed runtime is initialized for one location. Extract a fresh copy when relocating or upgrading it.
 
-It is also critical to filter out SVs in known problematic genomic regions (e.g., HLA, ALT contigs). We recommend using the exclusion list from the [SpeedSeq paper](https://github.com/hall-lab/speedseq/blob/master/annotations/exclude.cnvnator_100bp.GRCh38.20170403.bed) and `bedtools subtract`. The scripts `filter_sv.sh` and `filter_sv_add_chr.sh` are provided to assist with this process.
+For a provisioned native environment, the two sample commands become:
 
----
-
-### Step 3: Background Allele Frequency (AF) Annotation
-
-This script annotates your input SVs with their allele frequencies from our background population database.
-
-**Usage:**
-
-```bash
-python /path/to/sv_background_af_annotation.py \
-    --backgound /path/to/ref_dir/1KGP-GTEx.SV.max_AF.hg38.txt \
-    --sv your_input_svs.vcf \
-    --o your_output_prefix \
-    [--threshold 0.01] \
-    [--rare True]
+```sh
+./bin/pathosv run --reads S01_R1.fastq.gz S01_R2.fastq.gz --sample S01 \
+  --reference /institution/ref/reference.json --tissue Retina --output /results/S01
+./bin/pathosv run --bam S02.bam --sample S02 \
+  --reference /institution/ref/reference.json --tissue Brain-Cerebellum --output /results/S02
 ```
 
-**Arguments:**
+### Build the OCI evaluation image
 
-* `--backgound`: (Required) Path to the background AF database file.
-* `--sv`: (Required) Input SV file (VCF format). Must have a header.
-* `--o`: (Required) Output file prefix.
-* `--threshold`: (Optional) AF threshold for defining rare variants. Default is `0.01`.
-* `--rare`: (Optional) If `True`, outputs an additional file containing only rare SVs. Default is `True`.
+Build the evaluation image from the intended Git revision. Record the full image ID alongside the commit.
 
-**Output:**
-
-* `[output]_background_af_annotation.txt`: Input SVs annotated with the `Background_AF` column.
-* `[output]_background_af_annotation_rare.txt`: A subset of the above file containing only rare SVs.
-
----
-### Step 4: Pathogenicity Annotation
-This is the core script that annotates SVs with genomic information, constraint scores, ClinVar data, and the tissue-specific **Transcript Disruption Ratio (TDR)**.
-
-**Usage:**
-```bash
-python /path/to/sv_pathogenic_annotaion.py \
-    --sv your_rare_svs.txt \
-    -o your_final_output_prefix \
-    --tissue "Retina" \
-    --gene /path/to/ref_dir/gene_gencodev26_OMIM_GO_info.txt \
-    --exon /path/to/ref_dir/gencode.v26.annotation_exon_info.txt \
-    --gnocchi /path/to/ref_dir/constraint_z_genome_1kb.qc.download.txt.gz \
-    --clinvar /path/to/ref_dir/clinvar_20241027_sv_info.txt \
-    --tpm_trans /path/to/ref_dir/55tissues_p10_v26_transcript_tpm_mean.txt \
-    --mods /path/to/MoDs_scores.txt.gz
+```sh
+revision="$(git rev-parse HEAD 2>/dev/null || cat REVISION)"
+docker build --platform linux/amd64 -f deploy/Dockerfile \
+  --build-arg PATHOSV_REVISION="$revision" -t pathosv:evaluation .
+docker image inspect pathosv:evaluation --format '{{.Id}}'
 ```
 
-**Arguments:**
+Place an uncompressed UCSC-style GRCh38 FASTA in a dedicated `reference` directory. Mount that directory writable for indexing. Use the same FASTA build for alignment and analysis. If the selected reference ships with a BWA `.alt` file, put it next to the FASTA before preparation.
 
-* `--sv`: (Required) Input SV file (must have a header with CHR, START, END, SVTYPE).
-* `--o`: (Required) Output file prefix.
-* `--tissue`: (Optional) Tissue of interest for TDR calculation (e.g., "Retina", "Cerebellum"). If `None`, transcriptome annotation is skipped.
-* `--gene`, `--exon`, `--gnocchi`, `--clinvar`, `--tpm_trans`: (Optional) Paths to reference files. Defaults to filenames within a local `ref_dir/`.
-* `--mods`: (Optional) Path to the Map of Dosage sensitivity (MoDs) file. This adds a tissue-specific dosage sensitivity score to the output.
-
----
-### Example Output
-The primary output is a text file where each row represents an SV-gene annotation. Key columns include:
-
-* **SYMBOL**: Gene symbol.
-* **Consequence**: How the SV intersects the gene (e.g., `Overlap exon`, `Overlap all gene`).
-* **Gnocchi**: Max genomic constraint score in the SV region.
-* **Phenotypes**: OMIM phenotypes and inheritance patterns.
-* **MoDs_Score**: The tissue-specific dosage sensitivity score. A score < 0.3 suggests the gene is likely haploinsufficient and sensitive to dosage changes in the specified tissue.
-* **GO_BP, GO_CC, GO_MF**: Gene Ontology terms.
-* **ClinVar_CLNSIG**: ClinVar pathogenicity.
-* **Sum_truncated_trascript_tpm**: Sum of TPMs for transcripts disrupted by the SV in the specified tissue.
-* **Gene_tpm**: Total TPM of all transcripts for the gene in that tissue.
-* **TDR**: The calculated Transcript Disruption Ratio. A value > 0.25 is prioritized as potentially pathogenic.
----
-### Repository Structure
-```text
-PathoSV/
-├── LICENSE
-├── README.md
-│
-├── data/
-│   ├── 1KGP-GTEx.SV.filtered_annots.hg38.txt.gz
-│   ├── 1KGP-GTEx.SV.merged.hg38.vcf.gz
-│   ├── GTEx.expression_outliers.cross_tissue_medz.tsv.gz
-│   └── GTEx_rareSV_ExpressionOutlier_associations.tsv.gz
-│
-├── ref_dir/
-│   ├── 1KGP-GTEx.SV.max_AF.hg38.txt.gz
-│   ├── 55tissues_p10_v26_transcript_tpm_mean.txt.gz
-│   ├── clinvar_20241027_sv_info.txt.gz
-│   ├── constraint_z_genome_1kb.qc.download.txt.gz
-│   ├── gencode.v26.annotation_exon_info.txt.gz
-│   ├── gene_gencodev26_OMIM_GO_info.txt.gz
-│   ├── MoDs_scores.txt.gz
-│   ├── IRD_candidate_genes.hg38.txt
-│   └── HA_candidate_genes.hg38.txt
-│
-├── scripts/
-│   ├── filter_manta_sv_pipeline.sh
-│   └── manta_qc.py
-│
-├── src/
-│   ├── sv_background_af_annotation.py
-│   └── sv_pathogenic_annotaion.py
-│
-└── test/
+```sh
+docker run --rm --network none --user "$(id -u):$(id -g)" \
+  -v "$PWD/reference:/reference" pathosv:evaluation prepare-reference \
+  --fasta /reference/GRCh38.fa --output /reference/reference.json
 ```
----
-### Data and Code Availability
-* **PathoSV Code:** The source code for the PathoSV pipeline is available in this repository.
-* **MoDs:** The Map of Dosage sensitivity (MoDs) metric and code are available at [https://github.com/xlilab/MoDs](https://github.com/xlilab/MoDs).
-* **Public Data:** Data from GTEx and the 1000 Genomes Project are publicly available.
-* **Study Data:** Processed data and SV calls from the IRD and HA cohorts have been deposited in the National Omics Data Encyclopedia (NODE) under accession numbers OEP004860 (IRD) and OEZ00021280 (HA). Access is subject to committee approval.
 
----
-### How to Cite
-If you use PathoSV in your research, please cite our paper:
+### Run one sample
 
-```bibtex
-# BibTeX entry will be provided upon publication.
+Prepare host directories named `reference`, `input` and `results`. The receiving team can expose the same two commands as its local job templates. Use a non-identifying sample alias and a new output directory per attempt.
 
+**From paired FASTQ**
+
+```sh
+docker run --rm --network none --user "$(id -u):$(id -g)" \
+  -v "$PWD/reference:/reference:ro" -v "$PWD/input:/input:ro" \
+  -v "$PWD/results:/results" pathosv:evaluation run \
+  --reads /input/S01_R1.fastq.gz /input/S01_R2.fastq.gz \
+  --sample S01 --reference /reference/reference.json \
+  --tissue Retina --output /results/S01
+```
+
+**From BAM**
+
+```sh
+docker run --rm --network none --user "$(id -u):$(id -g)" \
+  -v "$PWD/reference:/reference:ro" -v "$PWD/input:/input:ro" \
+  -v "$PWD/results:/results" pathosv:evaluation run \
+  --bam /input/S02.bam --sample S02 --reference /reference/reference.json \
+  --tissue Brain-Cerebellum --output /results/S02
+```
+
+Run `docker run --rm --network none pathosv:evaluation tissues` to list the exact supported tissue names. For BAM, supplying the same reference used to align the data remains an input requirement. The workflow verifies chromosome names and lengths and checks any sequence MD5s present in its header. The BAM branch indexes a local link and records alignment QC. The FASTQ branch aligns reads, marks duplicates and generates a coordinate-sorted BAM. This profile covers germline short-read WGS, one sample at a time and primary chromosomes 1–22, X and Y. Run modes for exomes, long reads, CRAM, somatic samples and pedigree analysis require separate workflows or validation.
+
+### Read a run
+
+| File | Use |
+|---|---|
+| `PathoSV_report.html` | Offline review in a browser. Search by gene, ID or coordinate. Filter by SV type and review group. Open a row to see its candidate genes. |
+| `candidate_svs.tsv` | One row per candidate SV, including length, background match status, ClinVar evidence and number of candidate genes. |
+| `candidate_sv_genes.tsv` | One row per candidate SV and Ensembl gene, including TDR, gene expression and number of contributing annotation rows. |
+| `PathoSV_summary.txt` | Run summary with counts, the maintainer and citation. |
+| `run.json` | Completion status, stage, checksums, tool versions, source revision, counts and output schema version. |
+| `alignment_qc.json` | Alignment counts and pairing metrics |
+| `manta/results/variants/diploidSV.vcf.gz` | Primary germline caller output |
+| `manta_diploid_inversions.vcf` and `eligible_sv.tsv` | Converted inversion representation and records entering annotation |
+| `pathosv_background_af_annotation.txt` | All eligible records with background allele frequency |
+| `pathosv_<tissue>_transcriptom_annotation.txt` | Rare SV annotations, TDR and MoDs if the tissue is available in both references |
+| `prioritized_candidates.tsv` | Compatible per-annotation output with `TDR_raw > 0.25`, ordered by decreasing `TDR_raw`. Multiple annotation rows can reference the same SV–gene pair. |
+| `details/background_match_counts.tsv` | Background records meeting the reciprocal-overlap rule per eligible SV. |
+| `workflow.log` | Local troubleshooting by the receiving technical team |
+
+Use `status=complete` in `run.json` to accept the technical result. A completed run can legitimately produce an empty candidate table. PathoSV uses the highest AF among same-type background records with reciprocal overlap greater than 80%. It reports zero when no record meets the overlap rule. The TDR implementation uses the exon intervals supplied by the GENCODE v26 snapshot. `TDR` retains the historical display precision, and `TDR_raw` uses the expression sums before rounding. `ClinVar_matches` records the allele IDs, significance labels, phenotypes and reciprocal overlap. `ClinVar_match_status` flags differing labels among these matches. The run summary reports whether every BAM contig was validated by MD5 or whether the check relied on contig names, lengths and available MD5s. For external troubleshooting, first send the error text and release revision. Keep sequence files and raw run logs in the institutional environment.
+
+Review tables use UTF-8 and stable English column names. `background_af`, `max_tdr` and `tdr` are fractions. Numeric fields are blank when unavailable. `background_match_count` distinguishes an AF of zero with no qualifying match from an AF of zero reported by a matching reference record. Coordinates follow VCF POS and END for interval events; for insertions, the event table gives POS and an endpoint derived from the insertion length, marked `insertion_length_proxy`. Events of at least 10 Mb are flagged for review in the browser and event table. Review counts use unique SV identifiers and SV–Ensembl-gene pairs. Substantial out-of-range TDR values are retained in the full annotation and counted separately in `run.json`.
+
+If `run.json` reports a reference or BAM dictionary mismatch, retrieve the original FASTA used to align that BAM and prepare a matching manifest. If annotation files are missing, use the filenames reported in the error to check the release checksum list and `PATHOSV_ANNOTATION_DIR`.
+
+## Research method and published calling workflow
+
+The published workflow generated candidate events with Manta 1.6.0 and converted paired inversion breakends. It removed problematic regions and used additional methods according to SV type and size.
+
+- Below 200 bp, Paragraph was used for re-genotyping.
+- For deletions and duplications from 200 bp to less than 100 kb, LUMPY or CNVnator provided supporting evidence at greater than 80% reciprocal overlap.
+- For deletions and duplications at least 100 kb, CNVnator provided the required support.
+- At least 200 bp, inversions and insertions followed the paper's type-specific handling.
+
+The historical research scripts `scripts/filter_manta_sv_pipeline.sh` and `scripts/manta_qc.py` document this part of the workflow. The shell script expects project-specific paths and previous caller outputs. To reproduce the original cohort analysis, use the versions, allowed regions, reference inputs and parameters described in the paper and its supplement. [Paper methods and supplement](https://doi.org/10.1186/s13073-026-01653-7)
+
+### Annotate an existing SV table
+
+The research annotation scripts accept a tab-delimited table with `CHROM`, `START`, `END` and `SVTYPE`. The overlap threshold and the rare-variant cutoff govern different steps. The default background match uses overlap greater than 0.8. Rare candidates use background AF below 0.01.
+
+```sh
+python src/sv_background_af_annotation.py \
+  --background ref_dir/1KG_china_gtex_manta_qc_jasmine_merge0.8_max_af.txt.gz \
+  --sv calls.tsv --threshold 0.8 -o analysis
+python src/sv_pathogenic_annotaion.py \
+  --sv analysis_background_af_annotation_rare.txt --tissue Retina -o analysis
+```
+
+Run these commands from the repository root with the pinned Python environment. For an insertion, the workflow's AF interval uses the VCF POS and POS plus inserted length. TDR uses the insertion breakpoint. Other supported events use POS and END. Keep the raw caller VCF for coordinate review.
+
+### Verification
+
+Run the annotation and workflow checks from the repository root with the pinned runtime. The smoke test downloads a public GRCh38 chr1 slice, simulates non-patient paired reads, and reruns the resulting BAM through the same interface. It checks both simulated deletion breakpoints and compares both output paths byte for byte.
+
+```sh
+python -m unittest discover -s test -p 'test_workflow.py'
+PYTHONPATH=. python test/run_workflow_smoke.py
+```
+
+Use validated whole-genome inputs to assess call-level sensitivity, precision and review burden before assigning a stable release. Compare supported calls to the benchmark truth by event class and size, and check TDR and candidate rank on authorized examples from the paper's workflow. Review the output with a receiving analyst who completes the run from the handoff document alone.
+
+## Release and support
+
+GitHub is the canonical source, citation and release index. The stable release record should identify the exact Git tag and commit, SHA-256, supported input modes, validated platform, reference and annotation revisions, and a summary of regression, whole-genome and independent deployment checks. A pre-release is suitable for scoped institutional acceptance testing. Request operational support through the receiving team's technical route, and use the public issue tracker for reproducible software defects without sample data.
+
+## Authors and citation
+
+Xin Li initiated the PathoSV software development. Xin Li and Hong Jiang co-designed and supervised the original study. Xubing Liu and Haoyu Shen developed the algorithm. The original article records additional author contributions. For publications, cite the article below and record the exact software revision or release in the Methods. [Author contributions](https://doi.org/10.1186/s13073-026-01653-7)
+
+> Liu X, Chen Z, Jiang Q, Shen H, Liu H, Wang Z, Li Z, Wu J, Jiang H, Li X. Tissue-specific gene dosage disruption is a key feature and pathogenic mechanism of structural variants in the human genome. *Genome Medicine*. 2026;18:76. https://doi.org/10.1186/s13073-026-01653-7
+
+- [PathoSV online SV annotation](https://www.biosino.org/pathosv/)
+- [MoDs](https://github.com/xlilab/MoDs)
+- [Code, releases and issue reporting](https://github.com/xlilab/PathoSV)

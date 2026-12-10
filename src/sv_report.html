@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>PathoSV 结构变异复核 · ${sample}</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #15253a;
+  --muted: #4d6175;
+  --line: #d9e3ec;
+  --accent: #006b61;
+  --navy: #142940;
+  --sheet: #fff;
+  --canvas: #f2f6fa;
+  font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; color: var(--ink); background: var(--canvas); }
+a { color: #005b54; text-underline-offset: .16em; }
+a:hover { color: #003d38; }
+button, input, select { font: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible {
+  outline: 2px solid #007970; outline-offset: 3px;
+}
+.shell { width: min(1240px, 100% - 64px); margin-inline: auto; }
+.banner { background: var(--navy); color: #f6fbff; border-bottom: 4px solid #66ccbd; padding: 23px 0 30px; }
+.topline { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.brand { font-size: 21px; font-weight: 730; letter-spacing: .025em; color: #a3eadc; }
+.banner a { color: #bceee5; }
+.topline nav { display: flex; gap: 18px; flex-wrap: wrap; font-size: 14px; }
+h1 { margin: 17px 0 4px; font-size: clamp(27px, 4vw, 39px); line-height: 1.25; letter-spacing: -.03em; }
+.attribution { margin: 0; color: #c8d9e8; font-size: 13px; }
+.author { color: #f6fbff; }
+main { padding: 22px 0 30px; }
+.run-context { color: var(--muted); margin: 0 0 14px; }
+.run-context strong { color: var(--ink); }
+.metrics { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 9px; background: var(--sheet); margin: 0 0 18px; }
+.metric { padding: 12px 18px; min-width: 0; }
+.metric + .metric { border-left: 1px solid var(--line); }
+.metric dt { color: var(--muted); font-size: 13px; }
+.metric dd { margin: 2px 0 0; font-size: 29px; line-height: 1.25; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
+.review-note { background: #fff8ed; border: 1px solid #ecd7b3; border-left: 4px solid #ab690d; border-radius: 6px; color: #52380f; padding: 9px 12px; margin: 0 0 16px; }
+.panel { background: var(--sheet); border: 1px solid var(--line); border-radius: 9px; }
+.panel-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 16px 10px; }
+h2 { font-size: 20px; margin: 0; }
+.downloads { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; }
+.filters { display: flex; gap: 10px 14px; flex-wrap: wrap; align-items: end; padding: 2px 16px 12px; }
+.filters label { display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
+.search-label { flex: 1 1 240px; max-width: 385px; }
+.filters input, .filters select {
+  width: 100%; min-height: 36px; border: 1px solid #a9bacb; border-radius: 5px;
+  background: #fff; color: var(--ink); padding: 4px 8px;
+}
+.status { margin: 0 0 6px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.table-scroll, .gene-scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+.events { min-width: 865px; }
+th, td { text-align: start; padding: 9px 12px; }
+thead th { background: #eaf1f7; color: #263d53; font-size: 13px; font-weight: 670; white-space: nowrap; }
+.event tr:first-child td { border-top: 1px solid var(--line); }
+.event tr:first-child:hover { background: #f6fafc; }
+.event tr:first-child td:first-child, .events thead th:first-child { padding-left: 16px; }
+.number, .event td:nth-child(4), .event td:nth-child(5), .event td:nth-child(6) { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.type { display: inline-block; color: var(--accent); font-weight: 650; font-family: ui-monospace, Consolas, monospace; }
+.flag { white-space: nowrap; margin-left: 3px; background: #fff2dc; color: #70460b; padding: 1px 5px; border-radius: 4px; font-size: 11px; }
+.expand { background: transparent; color: var(--accent); text-align: left; padding: 0; border: 0; font-weight: 650; cursor: pointer; white-space: nowrap; }
+.expand span { display: inline-block; margin-left: 6px; }
+.expand[aria-expanded="true"] span { transform: rotate(180deg); }
+.detail > td { padding: 11px 16px 15px; background: #f4f8fc; }
+.detail-meta { margin-bottom: 9px; display: flex; gap: 6px 18px; flex-wrap: wrap; color: var(--muted); font-size: 13px; }
+.genes { background: #fff; min-width: 750px; font-size: 13px; }
+.genes td { border-top: 1px solid var(--line); }
+.empty { padding: 13px 16px; color: var(--muted); margin: 0; }
+.method { color: var(--muted); font-size: 13px; margin-top: 15px; }
+.method p { margin: 6px 0; }
+code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+@media (max-width: 690px) {
+  .shell { width: calc(100% - 26px); }
+  .metrics { grid-template-columns: repeat(2, 1fr); }
+  .metric:nth-child(3) { border-left: 0; }
+  .metric:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .metric { padding: 10px 12px; }
+  .status { width: 100%; margin: 0; }
+}
+@media print {
+  body { background: #fff; }
+  .banner { background: #fff; color: #15253a; border-bottom: 2px solid #15253a; padding: 0 0 10px; }
+  .banner .brand, .banner .attribution, .banner .author, .banner a { color: #15253a; }
+  .shell { width: 100%; }
+  .events { min-width: 0; font-size: 10pt; }
+  .filters, .downloads { display: none !important; }
+}
+</style>
+</head>
+<body>
+<header class="banner">
+  <div class="shell">
+    <div class="topline">
+      <span class="brand">PathoSV</span>
+      <nav aria-label="项目资源"><a href="${paper}">论文与引用</a><a href="${repository}">软件仓库</a></nav>
+    </div>
+    <h1>结构变异复核报告</h1>
+    <p class="attribution">软件开发发起人 <span class="author">${initiator}（李昕）</span> · ${maintainer}</p>
+  </div>
+</header>
+<main class="shell">
+  <p class="run-context"><strong>${sample}</strong> · ${input_type} · ${assembly} · 组织 <strong>${tissue}</strong></p>
+  <dl class="metrics">
+    <div class="metric"><dt>合格 SV</dt><dd>${eligible}</dd></div>
+    <div class="metric"><dt>稀有 SV</dt><dd>${rare}</dd></div>
+    <div class="metric"><dt>候选 SV</dt><dd>${event_count}</dd></div>
+    <div class="metric"><dt>唯一 SV–基因对</dt><dd>${gene_pairs}</dd></div>
+  </dl>
+  ${large_note}
+  <section class="panel" aria-labelledby="candidate-heading">
+    <div class="panel-header">
+      <h2 id="candidate-heading">候选 SV</h2>
+      <div class="downloads">
+        <a href="candidate_svs.tsv" download>事件表 TSV</a>
+        <a href="candidate_sv_genes.tsv" download>基因明细 TSV</a>
+        <a href="run.json">运行记录</a>
+      </div>
+    </div>
+    <div id="filters" class="filters" hidden>
+      <label class="search-label">搜索事件或基因
+        <input id="search" type="search" placeholder="基因名、Ensembl ID、坐标或调用器 ID">
+      </label>
+      <label>变异类型
+        <select id="type"><option value="">全部类型</option><option value="DEL">缺失 DEL</option><option value="DUP">重复 DUP</option><option value="INV">倒位 INV</option><option value="INS">插入 INS</option></select>
+      </label>
+      <label>复核分组
+        <select id="group"><option value="">全部事件</option><option value="standard_review">常规复核</option><option value="large_event_review">大跨度复核 ≥10 Mb</option></select>
+      </label>
+      <p id="shown" class="status" role="status"></p>
+    </div>
+    <p id="empty" class="empty" ${empty_hidden}>${empty_text}</p>
+    <div id="event-table" class="table-scroll" ${table_hidden}>
+      <table class="events" aria-label="每行一个候选结构变异">
+        <thead><tr><th scope="col">${assembly} 坐标</th><th scope="col">变异类型</th><th scope="col">大小</th>
+          <th scope="col">背景 AF</th><th scope="col">最高 TDR</th><th scope="col">候选基因数</th><th scope="col">ClinVar</th></tr></thead>
+        ${event_rows}
+      </table>
+    </div>
+  </section>
+  <footer class="method">
+    <p>候选标准为背景 AF &lt; 1% 且 TDR &gt; 25%。TDR 表示受影响转录本占该基因在所选组织中表达量的比例。</p>
+    <p>背景 AF 显示符合匹配规则的最高频率。区间使用 VCF POS 和 END，插入事件显示断点 POS 和插入长度。</p>
+    <p>研究候选排序用于结合测序读段、家系及表型证据复核。</p>
+    <p>运行版本 <code>${version}</code> · 源码 <code>${revision}</code></p>
+  </footer>
+</main>
+<script>
+"use strict";
+const rows = Array.from(document.querySelectorAll("tbody.event"));
+if (rows.length) {
+  const controls = document.getElementById("filters");
+  const search = document.getElementById("search");
+  const type = document.getElementById("type");
+  const group = document.getElementById("group");
+  const shown = document.getElementById("shown");
+  const empty = document.getElementById("empty");
+  const table = document.getElementById("event-table");
+  controls.hidden = false;
+
+  const filter = () => {
+    const query = search.value.trim().toLowerCase();
+    let count = 0;
+    for (const row of rows) {
+      const matches = (!query || row.dataset.search.includes(query))
+        && (!type.value || row.dataset.type === type.value)
+        && (!group.value || row.dataset.group === group.value);
+      row.hidden = !matches;
+      if (matches) count += 1;
+    }
+    shown.textContent = "显示 " + count.toLocaleString("zh-CN") + " / " + rows.length.toLocaleString("zh-CN") + " 个事件";
+    empty.hidden = count !== 0;
+    empty.textContent = "没有符合当前筛选条件的事件。";
+    table.hidden = count === 0;
+  };
+
+  search.addEventListener("input", filter);
+  type.addEventListener("change", filter);
+  group.addEventListener("change", filter);
+  table.addEventListener("click", (event) => {
+    const button = event.target.closest("button.expand");
+    if (!button) return;
+    const detail = document.getElementById(button.getAttribute("aria-controls"));
+    const template = detail.querySelector("template");
+    if (template) template.replaceWith(template.content.cloneNode(true));
+    detail.hidden = !detail.hidden;
+    button.setAttribute("aria-expanded", String(!detail.hidden));
+  });
+  filter();
+}
+</script>
+</body>
+</html>

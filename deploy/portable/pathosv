@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+release_root="$(cd -- "$(dirname -- "$0")/.." && pwd -P)"
+runtime="$release_root/runtime"
+ready="$release_root/.runtime-root"
+
+if [[ "${1:-}" == "init" ]]; then
+    if [[ -s "$ready" ]]; then
+        [[ "$(cat "$ready")" == "$release_root" ]] || {
+            printf '%s\n' 'PathoSV was moved after initialization. Extract a fresh copy at the new location.' >&2
+            exit 1
+        }
+    else
+        command -v flock >/dev/null 2>&1 || {
+            printf '%s\n' 'PathoSV initialization requires flock from util-linux.' >&2
+            exit 1
+        }
+        exec 9>"$release_root/.init.lock"
+        flock 9
+        if [[ ! -s "$ready" ]]; then
+            "$runtime/bin/python" "$runtime/bin/conda-unpack"
+            printf '%s\n' "$release_root" > "$ready.tmp"
+            mv "$ready.tmp" "$ready"
+        fi
+        flock -u 9
+    fi
+    printf '%s\n' "PathoSV runtime initialized at $release_root"
+    exit 0
+fi
+
+if [[ ! -s "$ready" ]]; then
+    printf '%s\n' 'Ask the deploying administrator to run bin/pathosv init on this copy.' >&2
+    exit 1
+fi
+if [[ "$(cat "$ready")" != "$release_root" ]]; then
+    printf '%s\n' 'PathoSV was moved after initialization. Extract a fresh copy at the new location.' >&2
+    exit 1
+fi
+
+export PATH="$release_root/bin:$runtime/bin:$release_root/manta/bin:$PATH"
+export PATHOSV_RELEASE="$(cat "$release_root/RELEASE")"
+export PATHOSV_REVISION="$(cat "$release_root/REVISION")"
+export PYTHONNOUSERSITE=1
+unset PYTHONPATH PYTHONHOME
+export OPENBLAS_NUM_THREADS=1
+
+if [[ "${1:-}" == "doctor" ]]; then
+    printf 'PathoSV %s (%s)\n' "$PATHOSV_RELEASE" "$PATHOSV_REVISION"
+    "$runtime/bin/python" -c 'import numpy, pandas; print("Python dependencies OK")'
+    python2 -c 'import gzip, zlib; print("Manta legacy Python gzip OK")'
+    printf 'Manta: '
+    configManta.py --version
+    samtools --version | sed -n '1p'
+    "$runtime/bin/python" - "$release_root/app" <<'PY_DOCTOR'
+import sys
+sys.path.insert(0, sys.argv[1])
+import pathosv
+
+try:
+    paths = pathosv.annotation_paths()
+    pathosv.validate_annotation_assets(paths)
+    tissues = pathosv.choices(paths["tpm_trans"], 2)
+    if not tissues:
+        raise ValueError("Transcript expression reference contains no tissue columns.")
+except (OSError, ValueError, StopIteration) as exc:
+    raise SystemExit(f"PathoSV: {exc or 'Transcript expression reference is empty.'}") from None
+print(f"{len(paths)} annotation files passed checksum and header checks; expression reference has {len(tissues)} tissues.")
+PY_DOCTOR
+    if [[ "$#" -gt 1 ]]; then
+        "$runtime/bin/python" "$release_root/app/pathosv.py" check-reference "${@:2}"
+    else
+        printf '%s\n' 'Check the alignment FASTA and indexes with: pathosv doctor --reference /refs/reference.json'
+    fi
+    exit 0
+fi
+
+exec "$runtime/bin/python" "$release_root/app/pathosv.py" "$@"

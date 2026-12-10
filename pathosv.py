@@ -1,0 +1,710 @@
+#!/usr/bin/env python3
+"""Run PathoSV on a single sample of paired-end human short-read WGS.
+
+PathoSV software development initiated by Xin Li.
+PathoSV algorithm developed by Xubing Liu and Haoyu Shen.
+Maintained by the Xin Li Lab, Shanghai Institute of Nutrition and Health,
+Chinese Academy of Sciences.
+"""
+import argparse
+import csv
+import gzip
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from collections import Counter
+from datetime import datetime, timezone
+from pathlib import Path
+
+from src.sv_results import EVENTS, GENES, LARGE_EVENT_BP, MATCH_COUNTS, REPORT, write_review_outputs
+
+ROOT = Path(__file__).resolve().parent
+REFERENCES = {
+    "background": "1KG_china_gtex_manta_qc_jasmine_merge0.8_max_af.txt.gz",
+    "gene": "gene_gencodev26_OMIM_GO_info.txt.gz",
+    "exon": "gencode.v26.annotation_exon_info_with_mane.txt.gz",
+    "gnocchi": "constraint_z_genome_1kb.qc.download.txt.gz",
+    "clinvar": "clinvar_20241027_sv_info.txt.gz",
+    "tpm_trans": "55tissues_p10_v26_transcript_tpm_mean.txt.gz",
+    "mods": "Mods_49GTEX_tissues_tmp_anno.txt",
+}
+ANNOTATION_COLUMNS = {
+    "background": ("CHROM", "START", "END", "SVTYPE", "Background_AF"),
+    "gene": ("CHROM", "START", "END", "ENSG", "GENE_TYPE", "SYMBOL", "MIM", "Phenotypes", "GO_MF", "GO_BP", "GO_CC"),
+    "exon": ("CHROM", "CLASS", "START", "END", "ENSG", "ENST", "GENE_TYPE", "SYMBOL", "TRANS_TYPE", "MANE"),
+    "gnocchi": ("chrom", "start", "end", "z"),
+    "clinvar": ("CHROM", "START", "END", "SVTYPE", "CLNSIG", "CLNDN", "ALLELEID"),
+    "tpm_trans": ("ENST", "ENSG"),
+    "mods": ("ENSG",),
+}
+TDR_THRESHOLD = 0.25
+TDR_FEATURE_SCOPE = "GENCODE v26 exon intervals in the release annotation snapshot"
+BAM_REFERENCE_CHECKS = {
+    "all_alignment_contigs_md5_match": "all BAM contig names, lengths and MD5s match the FASTA",
+    "contig_names_and_lengths_match_with_available_md5s": (
+        "BAM contig names and lengths match, and available MD5s agree. "
+        "Some BAM contigs lack MD5s. Confirm the original alignment FASTA."
+    ),
+}
+PRIMARY = dict(zip(
+    [f"chr{i}" for i in range(1, 23)] + ["chrX", "chrY"],
+    [248956422, 242193529, 198295559, 190214555, 181538259, 170805979,
+     159345973, 145138636, 138394717, 133797422, 135086622, 133275309,
+     114364328, 107043718, 101991189, 90338345, 83257441, 80373285,
+     58617616, 64444167, 46709983, 50818468, 156040895, 57227415],
+))
+BWA_INDEX = (".amb", ".ann", ".bwt", ".pac", ".sa")
+DOI = "https://doi.org/10.1186/s13073-026-01653-7"
+REPOSITORY = "https://github.com/xlilab/PathoSV"
+MAINTAINER = "Xin Li Lab, Shanghai Institute of Nutrition and Health, Chinese Academy of Sciences"
+REFERENCE_SETUP = (
+    "Run 'pathosv prepare-reference --fasta /refs/GRCh38.fa "
+    "--output /refs/reference.json'. Use an uncompressed GRCh38 FASTA with "
+    "chr1–chr22, chrX and chrY. For BAM input, use the same FASTA used for alignment."
+)
+
+
+def sha256(path):
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+def put_json(path, value):
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    temporary.replace(path)
+
+
+def input_file(value, preserve_name=False, *, label="input file", hint=""):
+    """Keep the staged filename for assets with adjacent indexes."""
+    path = Path(value).expanduser()
+    path = path.absolute() if preserve_name else path.resolve()
+    if not path.is_file() or path.stat().st_size == 0:
+        raise ValueError(f"Missing or empty {label}: {path}.{(' ' + hint) if hint else ''}")
+    return path
+
+
+def open_table(path):
+    if path.suffix == ".gz":
+        return gzip.open(path, "rt", encoding="utf-8", newline="")
+    return path.open(encoding="utf-8", newline="")
+
+
+def tool(name):
+    executable = shutil.which(name)
+    if executable is None:
+        raise ValueError(f"Required tool is unavailable: {name}. Use the pinned PathoSV runtime.")
+    return executable
+
+
+def logged(commands, log, stdout=None):
+    """Run a command or a pipeline and check every stage's exit status."""
+    processes = []
+    with log.open("ab") as errors:
+        target = stdout.open("wb") if stdout else errors
+        try:
+            for index, command in enumerate(commands):
+                previous = processes[-1].stdout if processes else None
+                errors.write((json.dumps([str(arg) for arg in command]) + "\n").encode())
+                errors.flush()
+                process = subprocess.Popen(
+                    command, stdin=previous,
+                    stdout=target if index == len(commands) - 1 else subprocess.PIPE,
+                    stderr=errors,
+                )
+                processes.append(process)
+                if previous:
+                    previous.close()
+            statuses = [process.wait() for process in processes]
+            if any(statuses):
+                readable = ", ".join(f"{Path(cmd[0]).name}={code}" for cmd, code in zip(commands, statuses))
+                raise ValueError(f"Command failed ({readable}). See {log}.")
+        finally:
+            for process in processes:
+                if process.poll() is None:
+                    process.terminate()
+                    process.wait()
+                if process.stdout:
+                    process.stdout.close()
+            if stdout:
+                target.close()
+
+
+def reference_index(fasta):
+    """Check primary contig names and lengths before accepting a reference."""
+    index = input_file(
+        str(fasta) + ".fai", preserve_name=True, label="FASTA index",
+        hint="Run 'pathosv prepare-reference' to build the .fai, or stage the existing .fai for this FASTA.",
+    )
+    with index.open() as handle:
+        try:
+            entries = {fields[0]: int(fields[1]) for fields in csv.reader(handle, delimiter="\t")}
+        except (IndexError, ValueError) as exc:
+            raise ValueError(f"Malformed FASTA index: {index}. Rebuild it from the matching FASTA.") from exc
+    for contig, length in PRIMARY.items():
+        if entries.get(contig) != length:
+            actual = f"{entries[contig]} bp" if contig in entries else "missing"
+            raise ValueError(
+                f"GRCh38 reference mismatch in {index}: {contig} is {actual}; expected {length} bp. "
+                "Use the matching UCSC-style GRCh38 FASTA and its .fai."
+            )
+    return index, entries
+
+
+def bwa_indexes(fasta):
+    """Locate BWA-MEM indexes alongside the FASTA staged for FASTQ input."""
+    return [
+        input_file(
+            str(fasta) + suffix, preserve_name=True, label="BWA index",
+            hint="Run 'pathosv prepare-reference' without --bam-only and --reuse-indices to build the indexes.",
+        )
+        for suffix in BWA_INDEX
+    ]
+
+
+def prepare_reference(args):
+    """Prepare once per reference build and record checksums for subsequent runs."""
+    fasta = input_file(args.fasta, preserve_name=True, label="GRCh38 FASTA", hint=REFERENCE_SETUP)
+    if fasta.suffix in {".gz", ".bgz"}:
+        raise ValueError(f"Compressed FASTA: {fasta}. Decompress it before running prepare-reference.")
+    manifest = Path(args.output).expanduser().resolve()
+    if manifest.exists():
+        raise ValueError(
+            f"Reference manifest already exists: {manifest}. Reuse it if the reference is unchanged, "
+            "or choose a new JSON filename to prepare a different reference."
+        )
+    if not manifest.parent.is_dir():
+        raise ValueError("Create the reference output directory first.")
+    if fasta.parent.resolve() != manifest.parent:
+        raise ValueError("Store the FASTA and reference manifest in the same directory.")
+    samtools = tool("samtools")
+    reuse_indices = getattr(args, "reuse_indices", False)
+    bam_only = getattr(args, "bam_only", False)
+    if not reuse_indices:
+        subprocess.run([samtools, "faidx", fasta], check=True)
+    index, _ = reference_index(fasta)
+    if not bam_only and not reuse_indices:
+        subprocess.run([tool("bwa"), "index", fasta], check=True)
+    dictionary = subprocess.check_output([samtools, "dict", fasta], text=True)
+    md5s = {}
+    for line in dictionary.splitlines():
+        if line.startswith("@SQ\t"):
+            tags = dict(tag.split(":", 1) for tag in line.split("\t")[1:])
+            md5s[tags["SN"]] = tags["M5"].lower()
+    parts = [fasta, index]
+    if not bam_only:
+        parts.extend(bwa_indexes(fasta))
+        alternate = Path(str(fasta) + ".alt")
+        if alternate.exists():
+            parts.append(input_file(alternate, preserve_name=True))
+    put_json(manifest, {
+        "format": 1, "assembly": "GRCh38", "fasta": fasta.name, "contig_md5": md5s,
+        "input_modes": ["BAM"] if bam_only else ["BAM", "FASTQ"],
+        "sha256": {part.name: sha256(part) for part in parts},
+    })
+    print(manifest)
+
+
+def load_reference(value, needs_bwa):
+    """Verify the alignment reference independently of the annotation resources."""
+    manifest = input_file(value, label="reference JSON manifest", hint=REFERENCE_SETUP)
+    try:
+        with manifest.open(encoding="utf-8") as handle:
+            # A FASTA passed as --reference can be several GB. Reject it before
+            # the JSON reader loads the entire file into memory.
+            prefix = handle.read(4096).lstrip()
+            if prefix and not prefix.startswith("{"):
+                raise ValueError(f"--reference expects a JSON manifest. Got {manifest}. {REFERENCE_SETUP}")
+            handle.seek(0)
+            data = json.load(handle)
+    except (UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Invalid reference JSON manifest: {manifest}. {REFERENCE_SETUP}") from exc
+    if (
+        not isinstance(data, dict) or data.get("format") != 1 or data.get("assembly") != "GRCh38"
+        or not isinstance(data.get("sha256"), dict) or not isinstance(data.get("contig_md5"), dict)
+    ):
+        raise ValueError(f"Expected a GRCh38 manifest generated by prepare-reference: {manifest}. {REFERENCE_SETUP}")
+    name = data.get("fasta")
+    if not isinstance(name, str) or not name or name in {".", ".."} or name != Path(name).name:
+        raise ValueError(f"Invalid FASTA filename in {manifest}. {REFERENCE_SETUP}")
+    fasta = input_file(
+        manifest.parent / name, preserve_name=True, label="GRCh38 FASTA",
+        hint="Keep the FASTA and its indexes next to reference.json, or stage them as readable symbolic links.",
+    )
+    index, lengths = reference_index(fasta)
+    parts = [fasta, index]
+    if needs_bwa:
+        if data.get("input_modes") == ["BAM"]:
+            raise ValueError(
+                f"Reference was prepared for BAM only: {manifest}. "
+                "Run 'pathosv prepare-reference' without --bam-only and choose a new JSON filename."
+            )
+        parts.extend(bwa_indexes(fasta))
+        alternate = Path(str(fasta) + ".alt")
+        if alternate.exists() or alternate.name in data["sha256"]:
+            parts.append(input_file(
+                alternate, preserve_name=True, label="BWA ALT index",
+                hint="Restore the .alt file recorded in the reference manifest.",
+            ))
+    for part in parts:
+        if sha256(part) != data["sha256"].get(part.name):
+            raise ValueError(
+                f"Reference checksum mismatch: {part}. Restore the FASTA/index set recorded in {manifest}, "
+                "or prepare a new manifest using a verified reference and matching indexes."
+            )
+    return fasta, lengths, data["sha256"], data["contig_md5"]
+
+
+def choices(path, id_columns):
+    with open_table(path) as handle:
+        return next(csv.reader(handle, delimiter="\t"))[id_columns:]
+
+
+def make_bam(args, fasta, output, log, samtools):
+    """Stage a BAM link or align the FASTQ pair and mark duplicate reads."""
+    if args.bam:
+        bam = output / "alignment.bam"
+        bam.symlink_to(input_file(
+            args.bam, label="BAM",
+            hint="Supply a readable, coordinate-sorted, single-sample WGS BAM with --bam.",
+        ))
+        return bam
+
+    r1, r2 = (
+        input_file(path, label=f"{mate} FASTQ", hint="Supply both files in order with --reads R1 R2.")
+        for mate, path in zip(("R1", "R2"), args.reads)
+    )
+    if r1.samefile(r2):
+        raise ValueError("Provide distinct R1 and R2 FASTQ files.")
+    bwa = tool("bwa")
+    stats_args = ["-@", str(max(0, args.threads - 1))]
+    read_group = f"@RG\\tID:{args.sample}\\tSM:{args.sample}\\tPL:ILLUMINA"
+    name_bam = output / "name_sorted.bam"
+    fix_bam = output / "fixmate.bam"
+    sorted_bam = output / "coordinate_sorted.bam"
+    bam = output / "alignment.bam"
+    logged([
+        [bwa, "mem", "-t", str(max(1, args.threads - 1)), "-R", read_group, fasta, r1, r2],
+        [samtools, "sort", "-n", "-m", "768M", "-o", name_bam, "-"],
+    ], log)
+    # BWA can return success when one mate file ends early. Treat its paired-input
+    # warnings as a failed alignment before a partial BAM can reach SV calling.
+    with log.open(encoding="utf-8", errors="replace") as handle:
+        if any("has fewer sequences" in line or "different names" in line
+               for line in handle):
+            raise ValueError("FASTQ mate files must contain the same paired reads in the same order.")
+    logged([[samtools, "fixmate", *stats_args, "-m", name_bam, fix_bam]], log)
+    name_bam.unlink()
+    logged([[samtools, "sort", *stats_args, "-m", "768M", "-o", sorted_bam, fix_bam]], log)
+    fix_bam.unlink()
+    logged([[samtools, "markdup", *stats_args, sorted_bam, bam]], log)
+    sorted_bam.unlink()
+    return bam
+
+
+def check_bam(bam, lengths, md5s, log, samtools, threads, output):
+    """Validate the BAM before calling SVs and create a run-local index."""
+    logged([[samtools, "quickcheck", "-v", bam]], log)
+    header = subprocess.check_output([samtools, "view", "-H", bam], text=True)
+    bam_contigs = {}
+    bam_md5 = {}
+    samples = set()
+    coordinate_sorted = False
+    for line in header.splitlines():
+        record, *tags = line.split("\t")
+        fields = dict(field.split(":", 1) for field in tags if ":" in field)
+        if record == "@HD":
+            coordinate_sorted = fields.get("SO") == "coordinate"
+        elif record == "@SQ":
+            bam_contigs[fields["SN"]] = int(fields["LN"])
+            if fields.get("M5"):
+                bam_md5[fields["SN"]] = fields["M5"].lower()
+        elif record == "@RG" and fields.get("SM"):
+            samples.add(fields["SM"])
+    if not coordinate_sorted:
+        raise ValueError("BAM header is missing coordinate sort order. Supply a coordinate-sorted BAM.")
+    if len(samples) != 1:
+        raise ValueError(f"BAM has {len(samples)} distinct @RG SM values. Supply one sample with valid read groups.")
+    for contig in PRIMARY:
+        if bam_contigs.get(contig) != lengths[contig]:
+            actual = f"{bam_contigs[contig]} bp" if contig in bam_contigs else "missing"
+            raise ValueError(
+                f"BAM and GRCh38 reference disagree for {contig}: BAM is {actual}; "
+                f"reference is {lengths[contig]} bp. Use the same chr-prefixed FASTA used to align this BAM."
+            )
+    for contig, length in bam_contigs.items():
+        if lengths.get(contig) != length:
+            raise ValueError(
+                f"BAM @SQ record {contig} ({length} bp) differs from the prepared FASTA. "
+                "Use the original alignment FASTA, including its alternate and decoy contigs."
+            )
+    for contig, value in bam_md5.items():
+        if md5s.get(contig) != value:
+            raise ValueError(
+                f"BAM @SQ sequence MD5 differs from the prepared FASTA for {contig}. "
+                "Use the original alignment FASTA and its reference.json."
+            )
+    logged([[samtools, "index", "-@", str(max(0, threads - 1)), bam]], log)
+    metrics = output / "alignment_qc.json"
+    logged([[samtools, "flagstat", "-@", str(max(0, threads - 1)), "-O", "json", bam]], log, metrics)
+    if json.loads(metrics.read_text())["QC-passed reads"]["with itself and mate mapped"] == 0:
+        raise ValueError("BAM has no QC-passed mapped read pairs.")
+    return ("all_alignment_contigs_md5_match" if len(bam_md5) == len(bam_contigs)
+            else "contig_names_and_lengths_match_with_available_md5s")
+
+
+def eligible_calls(vcf, output, lengths):
+    """Convert eligible Manta records to the interval table used by PathoSV."""
+    counts = Counter(records_after_inversion_conversion=0, eligible=0)
+    seen = set()
+    saw_header = False
+    with open_table(vcf) as source, output.open("w", newline="") as target:
+        writer = csv.writer(target, delimiter="\t", lineterminator="\n")
+        writer.writerow(["CHROM", "START", "END", "SVTYPE", "Call_ID"])
+        for line in source:
+            if line.startswith("#CHROM\t"):
+                if len(line.rstrip("\r\n").split("\t")) != 10:
+                    raise ValueError("Expected a VCF with exactly one genotyped sample.")
+                saw_header = True
+            if line.startswith("#"):
+                continue
+            counts["records_after_inversion_conversion"] += 1
+            if not saw_header:
+                raise ValueError("VCF records appear before the #CHROM header.")
+            chrom, pos, call_id, ref, alt, _, filters, info, form, genotype = line.rstrip("\r\n").split("\t")
+            if filters != "PASS":
+                counts["caller_filter"] += 1
+                continue
+            fields = dict(field.split("=", 1) for field in info.split(";") if "=" in field)
+            kind = fields.get("SVTYPE")
+            if kind not in {"DEL", "DUP", "INV", "INS"} or chrom not in PRIMARY or "," in alt:
+                counts["unsupported_type_contig_or_alleles"] += 1
+                continue
+            gt = dict(zip(form.split(":"), genotype.split(":"))).get("GT", ".")
+            if not re.fullmatch(r"[01](?:[|/][01])?", gt) or "1" not in gt:
+                counts["no_alternate_genotype"] += 1
+                continue
+            start = int(pos)
+            end = int(fields.get("END", pos))
+            if kind == "INS":
+                if "SVLEN" in fields:
+                    size = abs(int(fields["SVLEN"]))
+                elif alt.startswith("<"):
+                    counts["unresolved_insertion_length"] += 1
+                    continue
+                else:
+                    size = len(alt) - len(ref)
+                # The repository AF table represents an insertion as POS to
+                # POS+SVLEN. TDR uses POS as the insertion breakpoint.
+                end = start + size
+                if end > lengths[chrom]:
+                    counts["insertion_outside_annotation_interval"] += 1
+                    continue
+            if not 1 <= start < end <= lengths[chrom]:
+                raise ValueError(f"Invalid SV interval in Manta VCF record {call_id}.")
+            if end - start < 50:
+                counts["below_50bp"] += 1
+                continue
+            key = (chrom, start, end, kind)
+            if key in seen:
+                counts["duplicate_interval"] += 1
+                continue
+            seen.add(key)
+            writer.writerow([*key, call_id])
+            counts["eligible"] += 1
+    if not saw_header:
+        raise ValueError("Manta VCF is missing its #CHROM header.")
+    return dict(counts)
+
+
+def annotate(calls, tissue, output, log, refs, use_mods):
+    """Apply population AF first, then compute and rank tissue TDR for rare SVs."""
+    prefix = output / "pathosv"
+    match_counts = output / MATCH_COUNTS
+    match_counts.parent.mkdir(exist_ok=True)
+    logged([[
+        sys.executable, ROOT / "src/sv_background_af_annotation.py",
+        "--background", refs["background"], "--sv", calls, "-o", prefix,
+        "--match-counts", match_counts,
+    ]], log)
+    rare = output / "pathosv_background_af_annotation_rare.txt"
+    args = [sys.executable, ROOT / "src/sv_pathogenic_annotaion.py",
+            "--sv", rare, "-o", prefix, "--tissue", tissue]
+    for key in ("gene", "exon", "gnocchi", "clinvar", "tpm_trans"):
+        args.extend([f"--{key}", refs[key]])
+    if use_mods:
+        args.extend(["--mods", refs["mods"]])
+    logged([args], log)
+    annotated = output / f"pathosv_{tissue}_transcriptom_annotation.txt"
+    with annotated.open(newline="") as handle:
+        reader = csv.DictReader(handle, delimiter="\t")
+        fields = reader.fieldnames
+        priority = [row for row in reader if row["TDR_raw"] not in {"", "-"}
+                    and TDR_THRESHOLD < float(row["TDR_raw"]) <= 1.0]
+    priority.sort(key=lambda row: -float(row["TDR_raw"]))
+    with (output / "prioritized_candidates.tsv").open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fields, delimiter="\t", lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(priority)
+    with rare.open() as handle:
+        rare_count = sum(1 for _ in csv.DictReader(handle, delimiter="\t"))
+    return rare_count, len(priority)
+
+
+def source_revision():
+    if revision := os.environ.get("PATHOSV_REVISION"):
+        return revision
+    revision_file = ROOT / "REVISION"
+    if revision_file.is_file():
+        return revision_file.read_text(encoding="utf-8").strip()
+    try:
+        return subprocess.check_output(
+            ["git", "-C", ROOT, "rev-parse", "HEAD"], stderr=subprocess.DEVNULL, text=True
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unavailable"
+
+
+def annotation_directory():
+    return Path(os.environ.get("PATHOSV_ANNOTATION_DIR", ROOT / "ref_dir")).resolve()
+
+
+def annotation_paths():
+    """Report the complete set of missing annotation files in one pass."""
+    directory = annotation_directory()
+    refs = {key: directory / name for key, name in REFERENCES.items()}
+    missing = [path.name for path in refs.values() if not path.is_file() or path.stat().st_size == 0]
+    if missing:
+        raise ValueError(
+            f"Missing or empty PathoSV annotation files in {directory}: {', '.join(missing)}. "
+            "Set PATHOSV_ANNOTATION_DIR to the directory containing the seven files in the release checksum list."
+        )
+    return refs
+
+
+def validate_annotation_assets(refs):
+    """Verify the pinned annotation snapshot and required table headers."""
+    manifest = ROOT / "annotation_files.sha256"
+    expected = {}
+    for line in manifest.read_text(encoding="utf-8").splitlines():
+        checksum, separator, name = line.partition("  ")
+        if not separator or not re.fullmatch(r"[0-9a-f]{64}", checksum) or name in expected:
+            raise ValueError(f"Invalid annotation checksum list: {manifest}")
+        expected[name] = checksum
+    if expected.keys() != set(REFERENCES.values()):
+        raise ValueError(f"Incomplete annotation checksum list: {manifest}")
+
+    actual = {}
+    for key, path in refs.items():
+        name = REFERENCES[key]
+        actual[name] = sha256(path)
+        if actual[name] != expected[name]:
+            raise ValueError(
+                f"Annotation checksum mismatch: {path}. Restore {name} from the matching PathoSV release."
+            )
+        with open_table(path) as handle:
+            header = next(csv.reader(handle, delimiter="\t"), [])
+        required = ANNOTATION_COLUMNS[key]
+        if key in {"tpm_trans", "mods"}:
+            valid_header = tuple(header[:len(required)]) == required and len(header) > len(required)
+        else:
+            valid_header = set(required).issubset(header)
+        if not valid_header:
+            raise ValueError(f"Invalid annotation table header: {path}. Required fields: {', '.join(required)}.")
+    return actual
+
+
+def run(args):
+    """Run one sample and leave an auditable status record on success or failure."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", args.sample):
+        raise ValueError("Use a short sample alias with letters, digits, periods, underscores or hyphens.")
+    if args.threads < 1 or args.memory_gb < 1:
+        raise ValueError("Threads and memory must be positive.")
+    output = Path(args.output).expanduser().resolve()
+    try:
+        output.mkdir(exist_ok=False)
+    except FileExistsError as exc:
+        raise ValueError(f"Output path already exists: {output}. Use a new --output directory for this run.") from exc
+    log = output / "workflow.log"
+    status = {
+        "status": "running", "workflow": "PathoSV", "implementation": "manta-short-read-wgs",
+        "sample_alias": args.sample, "input_type": "BAM" if args.bam else "paired FASTQ",
+        "assembly": "GRCh38", "tissue": args.tissue, "paper": DOI, "repository": REPOSITORY,
+        "maintainer": MAINTAINER, "development_initiator": "Xin Li",
+        "source_revision": source_revision(),
+        "release": os.environ.get("PATHOSV_RELEASE", "source-checkout"),
+        "started_utc": datetime.now(timezone.utc).isoformat(),
+        "interpretation": "Research candidate prioritization; review read and segregation evidence.",
+        "tdr_feature_scope": TDR_FEATURE_SCOPE,
+        "tdr_prioritization": {"field": "TDR_raw", "operator": ">", "threshold": TDR_THRESHOLD},
+    }
+    state = output / "run.json"
+
+    def begin(stage, message):
+        status["stage"] = stage
+        put_json(state, status)
+        print(f"PathoSV [{stage}]: {message}", file=sys.stderr, flush=True)
+
+    begin("preflight", "Checking the GRCh38 reference, PathoSV annotation files and runtime.")
+    try:
+        fasta, lengths, checksums, md5s = load_reference(args.reference, bool(args.reads))
+        status["alignment_reference_sha256"] = checksums
+        refs = annotation_paths()
+        status["annotation_reference_sha256"] = validate_annotation_assets(refs)
+        if args.tissue not in choices(refs["tpm_trans"], 2):
+            raise ValueError(f"Unrecognized tissue: {args.tissue!r}. Run 'pathosv tissues' and copy an exact name.")
+        use_mods = args.tissue in choices(refs["mods"], 1)
+        status["mods"] = "annotated" if use_mods else "tissue_not_in_reference"
+        samtools = tool("samtools")
+        config_manta = Path(tool("configManta.py")).resolve()
+        convert_inv = input_file(config_manta.parent.parent / "libexec/convertInversion.py")
+        status["tools"] = {
+            "samtools": subprocess.check_output([samtools, "--version"], text=True).splitlines()[0],
+            "manta": subprocess.check_output([config_manta, "--version"], text=True).strip(),
+            "python": sys.version.split()[0],
+        }
+        import numpy
+        import pandas
+        status["tools"].update(numpy=numpy.__version__, pandas=pandas.__version__)
+        if args.reads:
+            bwa_version = subprocess.run([tool("bwa")], capture_output=True, text=True).stderr
+            status["tools"]["bwa"] = next(line for line in bwa_version.splitlines() if line.startswith("Version:"))
+        put_json(state, status)
+
+        begin("input", "Staging the supplied BAM." if args.bam else "Aligning paired FASTQ and marking duplicates.")
+        bam = make_bam(args, fasta, output, log, samtools)
+        begin("bam_qc", "Checking BAM integrity, sample identity, pairing and reference compatibility.")
+        status["bam_reference_identity"] = check_bam(
+            bam, lengths, md5s, log, samtools, args.threads, output
+        )
+        bam_reference_check = BAM_REFERENCE_CHECKS[status["bam_reference_identity"]]
+        print(f"PathoSV [bam_qc]: {bam_reference_check}", file=sys.stderr, flush=True)
+        manta = output / "manta"
+        begin("sv_calling", "Calling structural variants with Manta.")
+        logged([[config_manta, "--bam", bam, "--referenceFasta", fasta, "--runDir", manta]], log)
+        logged([[manta / "runWorkflow.py", "-m", "local", "-j", str(args.threads),
+                 "-g", str(args.memory_gb)]], log)
+        raw_vcf = input_file(manta / "results/variants/diploidSV.vcf.gz")
+        converted = output / "manta_diploid_inversions.vcf"
+        begin("vcf_normalization", "Converting inversion records and building the eligible SV table.")
+        logged([[convert_inv, samtools, fasta, raw_vcf]], log, converted)
+        calls = output / "eligible_sv.tsv"
+        counts = eligible_calls(converted, calls, lengths)
+        begin("annotation", f"Annotating population frequency and TDR for {args.tissue}.")
+        counts["rare"], _ = annotate(
+            calls, args.tissue, output, log, refs, use_mods
+        )
+        begin("reporting", "Writing the event review report and analysis tables.")
+        annotated = output / f"pathosv_{args.tissue}_transcriptom_annotation.txt"
+        write_review_outputs(output, annotated, status, counts)
+        summary = [
+            "PathoSV",
+            MAINTAINER,
+            "Software development initiated by Xin Li",
+            "",
+            f"Sample alias: {args.sample}",
+            f"Input: {status['input_type']}",
+            f"Assembly and tissue: GRCh38 / {args.tissue}",
+            f"BAM reference check: {bam_reference_check}",
+            f"Workflow: {status['implementation']}",
+            f"Release: {status['release']}",
+            f"Code revision: {status['source_revision']}",
+            f"Eligible SVs: {counts.get('eligible', 0)}",
+            f"Rare SVs: {counts['rare']}",
+            f"Candidate SVs: {counts['tdr_prioritized_svs']}",
+            f"Unique candidate SV-gene pairs: {counts['tdr_prioritized_sv_gene_pairs']}",
+            f"Large candidate SVs (at least 10 Mb): {counts['large_candidate_svs']}",
+            f"TDR feature scope: {TDR_FEATURE_SCOPE}",
+            f"Prioritization rule: TDR_raw > {TDR_THRESHOLD}",
+            f"Review report: {REPORT}",
+            "",
+            "Results support research prioritization and review of sequencing and segregation evidence.",
+            "Method and citation: " + DOI,
+            "Code and issue reporting: " + REPOSITORY,
+        ]
+        (output / "PathoSV_summary.txt").write_text("\n".join(summary) + "\n", encoding="utf-8")
+        status.update(status="complete", stage="complete", counts=counts, output_schema_version=1, outputs={
+            "report": REPORT, "candidate_svs": EVENTS, "candidate_sv_genes": GENES,
+            "legacy_prioritized_candidates": "prioritized_candidates.tsv",
+            "annotation": annotated.name, "background_match_counts": MATCH_COUNTS,
+        })
+        status["large_event_review_min_bp"] = LARGE_EVENT_BP
+    except (Exception, KeyboardInterrupt) as exc:
+        status.update(status="failed", error=str(exc) or type(exc).__name__)
+        print(f"PathoSV failed at stage {status['stage']}. Status: {state}", file=sys.stderr)
+        raise
+    finally:
+        status["finished_utc"] = datetime.now(timezone.utc).isoformat()
+        put_json(state, status)
+    print(
+        f"PathoSV complete. Candidate SVs: {counts['tdr_prioritized_svs']}. "
+        f"Unique SV–gene pairs: {counts['tdr_prioritized_sv_gene_pairs']}. Report: {output / REPORT}",
+        file=sys.stderr,
+    )
+    print(state)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0],
+        epilog="Prepare a GRCh38 reference manifest once with prepare-reference. "
+               "Configure the separate PathoSV annotation directory with PATHOSV_ANNOTATION_DIR.",
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    prepare = commands.add_parser(
+        "prepare-reference", help="Build or register GRCh38 indexes and write reference.json.",
+        description=REFERENCE_SETUP,
+    )
+    prepare.add_argument("--fasta", required=True, help="Uncompressed chr-prefixed GRCh38 FASTA.")
+    prepare.add_argument("--output", required=True, help="New reference.json next to the FASTA and indexes.")
+    prepare.add_argument("--bam-only", action="store_true",
+                         help="Prepare for existing BAMs. Skip BWA indexes; the FASTA .fai is still used.")
+    prepare.add_argument("--reuse-indices", action="store_true",
+                         help="Reuse the adjacent .fai and, for FASTQ, BWA indexes built from this exact FASTA.")
+    check = commands.add_parser("check-reference", help="Verify a prepared reference without running a sample.")
+    check.add_argument("--reference", required=True, help="reference.json generated by prepare-reference.")
+    check.add_argument("--bam-only", action="store_true", help="Check the BAM reference files without BWA indexes.")
+    commands.add_parser("tissues", help="List exact names in the transcript TPM reference.")
+    analysis = commands.add_parser(
+        "run", help="Call and prioritize SVs from reads or a BAM.",
+        usage="%(prog)s (--reads R1 R2 | --bam BAM) --sample SAMPLE --reference JSON "
+              "--tissue TISSUE --output OUTPUT [options]",
+        description="Run one sample with paired FASTQ or a coordinate-sorted WGS BAM. " + REFERENCE_SETUP,
+    )
+    inputs = analysis.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--reads", nargs=2, metavar=("R1", "R2"), help="Paired FASTQ files, in R1 then R2 order.")
+    inputs.add_argument("--bam", help="Coordinate-sorted, single-sample WGS BAM aligned to the prepared FASTA.")
+    analysis.add_argument("--sample", required=True, help="Non-identifying sample alias.")
+    analysis.add_argument("--reference", help="GRCh38 reference.json generated by prepare-reference (required).")
+    analysis.add_argument("--tissue", required=True, help="An exact name from 'pathosv tissues', e.g. Retina.")
+    analysis.add_argument("--output", required=True, help="New directory for this run.")
+    analysis.add_argument("--threads", type=int, default=8)
+    analysis.add_argument("--memory-gb", type=int, default=16, help="Manta local scheduler memory.")
+    args = parser.parse_args()
+    if args.command == "run" and not args.reference:
+        analysis.error(f"--reference requires a prepared GRCh38 reference.json. {REFERENCE_SETUP}")
+    try:
+        if args.command == "prepare-reference":
+            prepare_reference(args)
+        elif args.command == "check-reference":
+            fasta, _, _, _ = load_reference(args.reference, needs_bwa=not args.bam_only)
+            mode = "BAM" if args.bam_only else "FASTQ and BAM"
+            print(f"GRCh38 reference verified for {mode}: {fasta}")
+        elif args.command == "tissues":
+            tpm = input_file(
+                annotation_directory() / REFERENCES["tpm_trans"], label="transcript expression reference",
+                hint="Set PATHOSV_ANNOTATION_DIR to the directory containing the seven annotation files.",
+            )
+            print("\n".join(choices(tpm, 2)))
+        else:
+            run(args)
+    except (OSError, ValueError, KeyError, StopIteration, subprocess.SubprocessError) as exc:
+        parser.exit(1, f"PathoSV: {exc}\n")
+
+
+if __name__ == "__main__":
+    main()
