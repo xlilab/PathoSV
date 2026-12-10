@@ -1,0 +1,8 @@
+.git
+__pycache__/
+**/__pycache__/
+data/
+test/
+ref_dir/14tissues_long_reads_v26_transcript_tpm_mean_from_gtex_v9.txt.gz
+ref_dir/IRD_gene_list
+ref_dir/ataxia_gene_list
