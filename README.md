@@ -1,5 +1,9 @@
 # PathoSV: A Transcriptome-Aware Framework for Prioritizing Pathogenic Structural Variants
 
+> **[PathoSV 0.9.0 · Research distribution](https://github.com/xlilab/PathoSV/tree/release-0.9.0)** · [Source setup](https://github.com/xlilab/PathoSV/blob/release-0.9.0/SOURCE_SETUP.md) · [中文部署与验收](https://github.com/xlilab/PathoSV/blob/release-0.9.0/START_HERE.md) · [Release notes](https://github.com/xlilab/PathoSV/blob/release-0.9.0/RELEASE_NOTES.md)
+>
+> For the Linux x86-64 GRCh38 workflow, use the versioned branch and the matching offline bundle from the Xin Li Lab. The source checkout requires local resources. The instructions below describe the original paper workflow. For research use only.
+
 [![Python Version](https://img.shields.io/badge/python-3.x-blue.svg)](https://www.python.org/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
@@ -50,7 +54,7 @@ PathoSV is written in Python 3 and requires the `numpy` and `pandas` libraries.
 
 1.  Clone the repository:
     ```bash
-    git clone [https://github.com/xlilab/PathoSV.git](https://github.com/xlilab/PathoSV.git)
+    git clone https://github.com/xlilab/PathoSV.git
     cd PathoSV
     ```
 2.  Ensure dependencies are installed:
@@ -234,8 +238,7 @@ PathoSV/
 
 ---
 ### How to Cite
-If you use PathoSV in your research, please cite our paper:
 
-```bibtex
-# BibTeX entry will be provided upon publication.
+Liu X, Chen Z, Jiang Q, Shen H, Liu H, Wang Z, Li Z, Wu J, Jiang H, Li X. [Tissue-specific gene dosage disruption is a key feature and pathogenic mechanism of structural variants in the human genome](https://doi.org/10.1186/s13073-026-01653-7). *Genome Medicine* 18, 76 (2026).
 
+Please specify the software version, revision and reference profile. [Machine-readable citation](https://github.com/xlilab/PathoSV/blob/release-0.9.0/CITATION.cff).
