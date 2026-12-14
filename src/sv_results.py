@@ -10,6 +10,7 @@ LARGE_EVENT_BP = 10_000_000
 REPORT = "PathoSV_report.html"
 EVENTS = "candidate_svs.tsv"
 GENES = "candidate_sv_genes.tsv"
+REVIEW = "candidate_sv_review.tsv"
 MATCH_COUNTS = "details/background_match_counts.tsv"
 
 CONTEXT_FIELDS = ("sample_alias", "assembly", "tissue")
@@ -18,7 +19,18 @@ EVENT_FIELDS = (
     "interval_basis", "sv_type", "sv_length_bp", "review_group", "background_af",
     "background_match_status", "background_match_count", "clinvar_match_status",
     "clinvar_significance", "clinvar_matches_json", "candidate_gene_count", "max_tdr",
+    "technical_tier", "technical_flags",
 )
+REVIEW_EVIDENCE = (
+    "depth_source", "depth_evidence", "depth_qc", "local_depth_ratio", "local_depth_evidence",
+    "local_depth_qc", "external_depth_ratio", "external_depth_evidence", "opposing_cnv_ids",
+    "opposing_cnv_boundary_ids",
+)
+REVIEW_FIELDS = (*EVENT_FIELDS, "review_priority", *REVIEW_EVIDENCE)
+REVIEW_LABELS = {
+    "priority_review": "优先复核", "exploratory_review": "探索与待查",
+    "evidence_conflict": "技术证据冲突",
+}
 GENE_FIELDS = (
     *CONTEXT_FIELDS, "sv_id", "ensembl_gene_id", "gene_symbol", "gene_biotype",
     "consequence", "tdr", "affected_transcript_tpm", "gene_tpm", "mane_status",
@@ -26,6 +38,9 @@ GENE_FIELDS = (
 )
 
 EVENT_TYPES = {"DEL": "缺失", "DUP": "重复", "INV": "倒位", "INS": "插入"}
+TECHNICAL_LABELS = {
+    "high_confidence": "技术证据较强", "exploratory": "需技术复核", "retain_for_recall": "保留待查",
+}
 CONSEQUENCES = {"Overlap all gene": "覆盖全基因", "Overlap exon": "重叠外显子"}
 CLINVAR_STATUS = {
     "no_match": "无匹配", "single_match": "单条匹配", "multiple_matches": "多条匹配",
@@ -70,7 +85,7 @@ def optional_field(row, field):
     return "" if value in {"-", "NAN"} else value
 
 
-def write_review_outputs(output, annotated, status, counts):
+def write_review_outputs(output, annotated, status, counts, *, technical_path=None):
     """Collapse review tables by SV and gene while retaining the source evidence."""
     context = {field: status[field] for field in CONTEXT_FIELDS}
     match_counts = {coordinate_key(row): int(row["match_count"]) for row in read_rows(output / MATCH_COUNTS)}
@@ -100,26 +115,54 @@ def write_review_outputs(output, annotated, status, counts):
             "source_row_count": len(sources),
         })
 
-    events = []
+    technical_by_call = {}
+    if technical_path is not None:
+        for evidence in read_rows(technical_path):
+            if evidence["filter"] != "PASS" or "no_called_alt_genotype" in evidence["technical_flags"]:
+                continue
+            pos, end = evidence["pos_1based"], evidence["end_1based"]
+            if evidence["sv_type"] == "INS" and evidence["sv_length_bp"]:
+                end = str(int(pos) + int(evidence["sv_length_bp"]))
+            key = (evidence["chromosome"], pos, end, evidence["sv_type"], evidence["caller_id"])
+            technical_by_call.setdefault(key, evidence)
+
+    events, review_by_sv = [], {}
     for sv_id, genes in genes_by_sv.items():
         row = event_evidence[sv_id]
         start, end = int(row["START"]), int(row["END"])
         length = end - start
         match_count = match_counts[coordinate_key(row)]
+        evidence = technical_by_call.get((*coordinate_key(row), row.get("Call_ID", "")), {})
+        if (evidence.get("depth_evidence") == "discordant" or evidence.get("opposing_cnv_ids")
+                or evidence.get("opposing_cnv_boundary_ids")):
+            priority = "evidence_conflict"
+        elif evidence.get("technical_tier") == "high_confidence" and length < LARGE_EVENT_BP:
+            priority = "priority_review"
+        else:
+            priority = "exploratory_review"
+        review_by_sv[sv_id] = {
+            "review_priority": priority, **{key: evidence.get(key, "") for key in REVIEW_EVIDENCE},
+        }
         genes.sort(key=lambda gene: (-gene["tdr"], gene["gene_symbol"], gene["ensembl_gene_id"]))
         events.append({
             **context, "sv_id": sv_id, "caller_id": optional_field(row, "Call_ID"), "chromosome": row["CHROM"],
             "start_1based": start, "end_1based": end, "sv_type": row["SVTYPE"], "sv_length_bp": length,
             "interval_basis": "insertion_length_proxy" if row["SVTYPE"] == "INS" else "vcf_pos_end",
             "review_group": "large_event_review" if length >= LARGE_EVENT_BP else "standard_review",
-            "background_af": row["Background_AF"],
+            "background_af": row["Background_AF"] if match_count else "",
             "background_match_status": "matched" if match_count else "no_match",
             "background_match_count": match_count, "clinvar_match_status": row["ClinVar_match_status"],
             "clinvar_significance": optional_field(row, "ClinVar_CLNSIG"),
             "clinvar_matches_json": row["ClinVar_matches"],
             "candidate_gene_count": len(genes), "max_tdr": genes[0]["tdr"],
+            "technical_tier": evidence.get("technical_tier", ""),
+            "technical_flags": evidence.get("technical_flags", ""),
         })
     events.sort(key=event_order)
+    review = [{**event, **review_by_sv[event["sv_id"]]} for event in events]
+    category_order = {"priority_review": 0, "exploratory_review": 1, "evidence_conflict": 2}
+    review.sort(key=lambda event: category_order[event["review_priority"]])
+    conflicts = [event for event in review if event["review_priority"] == "evidence_conflict"]
     genes = [gene for event in events for gene in genes_by_sv[event["sv_id"]]]
     large_events = [event for event in events if event["review_group"] == "large_event_review"]
     counts.update(
@@ -128,10 +171,13 @@ def write_review_outputs(output, annotated, status, counts):
         large_candidate_svs=len(large_events),
         large_candidate_sv_gene_pairs=sum(event["candidate_gene_count"] for event in large_events),
         tdr_out_of_range_sv_gene_pairs=len(exceptional_pairs),
+        conflict_candidate_svs=len(conflicts),
+        conflict_candidate_sv_gene_pairs=sum(event["candidate_gene_count"] for event in conflicts),
     )
     write_tsv(output / EVENTS, EVENT_FIELDS, events)
     write_tsv(output / GENES, GENE_FIELDS, genes)
-    report = render_report(status, counts, events, genes_by_sv)
+    write_tsv(output / REVIEW, REVIEW_FIELDS, review)
+    report = render_report(status, counts, review, genes_by_sv)
     (output / REPORT).write_text(report, encoding="utf-8")
     return counts
 
@@ -185,17 +231,29 @@ def render_event(event, genes, tissue, index):
         clinvar += f' · {event["clinvar_significance"]}'
     name = html_value(locus)
     event_size = length_label(size)
-    return f'''<tbody class="event" data-group="{group}" data-type="{kind}" data-search="{terms}">
+    tier = TECHNICAL_LABELS.get(event.get("technical_tier"), "")
+    flags = html_value(event.get("technical_flags", ""))
+    priority = event["review_priority"]
+    priority_label = html_value(REVIEW_LABELS[priority])
+    local = html_value(event["local_depth_ratio"])
+    external = html_value(event["external_depth_ratio"])
+    opposing = html_value(event["opposing_cnv_ids"])
+    boundary = html_value(event["opposing_cnv_boundary_ids"])
+    depth_qc = html_value(event["depth_qc"])
+    return f'''<tbody class="event" data-group="{group}" data-priority="{priority}" data-type="{kind}" data-search="{terms}">
 <tr>
 <td><button class="expand" type="button" aria-expanded="false" aria-controls="detail-{index}">{name}<span aria-hidden="true">⌄</span></button></td>
 <td><span class="type">{kind}</span> {EVENT_TYPES[kind]}</td>
 <td class="number" title="{size:,} bp">{event_size} {large_badge}</td>
 <td title="{af_detail}">{af}</td><td>{event["max_tdr"]:.2%}</td>
-<td>{event["candidate_gene_count"]:,}</td><td>{html_value(clinvar)}</td>
+<td>{event["candidate_gene_count"]:,}</td><td>{html_value(clinvar)}</td><td title="{flags}">{html_value(tier)}<br>{priority_label}</td>
 </tr>
-<tr id="detail-{index}" class="detail" hidden><td colspan="7">
+<tr id="detail-{index}" class="detail" hidden><td colspan="8">
 <div class="detail-meta"><span>调用器记录 <code>{html_value(event["caller_id"])}</code></span>
-<span>背景记录 {event["background_match_count"]:,} 条</span></div>
+<span>背景记录 {event["background_match_count"]:,} 条</span><span>技术证据标记 <code>{flags}</code></span></div>
+<div class="detail-meta"><span>局部 BAM 深度比 {local}</span><span>外部深度比 {external}</span>
+<span>深度质控 <code>{depth_qc}</code></span><span>同区间反向事件 <code>{opposing}</code></span>
+<span>近同区间反向事件 <code>{boundary}</code></span></div>
 <template>{render_gene_rows(genes, tissue)}</template>
 </td></tr>
 </tbody>'''
@@ -210,6 +268,11 @@ def render_report(status, counts, events, genes_by_sv):
         large_note = (
             f'<p class="review-note"><strong>大跨度复核</strong>　{large:,} 个候选 SV 的跨度至少 10 Mb，'
             f'对应 {counts["large_candidate_sv_gene_pairs"]:,} 个 SV–基因对。可用复核分组筛选。</p>'
+        )
+    if counts["conflict_candidate_svs"]:
+        large_note += (
+            f'<p class="review-note"><strong>技术证据冲突</strong>　{counts["conflict_candidate_svs"]:,} 个候选，'
+            f'涉及 {counts["conflict_candidate_sv_gene_pairs"]:,} 个 SV–基因对。可按技术复核分流筛选。</p>'
         )
     anomalies = counts["tdr_out_of_range_sv_gene_pairs"]
     if anomalies:

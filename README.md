@@ -1,4 +1,12 @@
-# PathoSV
+# PathoSV 0.9.0
+
+**Source code for the research distribution · Linux x86-64 · GRCh38 · 14 December 2026**
+
+[Source setup](SOURCE_SETUP.md) · [中文部署与验收](START_HERE.md) · [Citation](CITATION.cff) · [Data and software credits](NOTICE.md)
+
+This branch contains source code and checksum manifests. For a source installation, supply the matching local resources from the 0.9.0 offline bundle as described in [SOURCE_SETUP.md](SOURCE_SETUP.md). For access to the Linux bundle, contact the Xin Li Lab.
+
+For research use only. Independent clinical performance has not been established. An empty table does not rule out disease.
 
 **Tissue-specific gene dosage disruption by structural variants**
 
@@ -8,19 +16,20 @@ PathoSV uses the Transcript Disruption Ratio (TDR) to estimate how much of a gen
 
 ## Run from FASTQ or BAM
 
-The evaluation workflow takes either paired-end short-read WGS FASTQs or an existing coordinate-sorted, single-sample WGS BAM against the same GRCh38 reference. It starts SV calling automatically. The source package includes a Linux x86-64 container recipe for one-time provisioning by the receiving technical team.
+The research workflow takes either paired-end short-read WGS FASTQs or an existing coordinate-sorted, single-sample WGS BAM against the same GRCh38 reference. It starts SV calling automatically. The offline Linux x86-64 package includes the runtime and annotation references.
 
 **Evaluation scope.** The automated intake profile uses Manta 1.6.0 and the PathoSV annotation engine. The paper used additional orthogonal evidence from LUMPY and CNVnator, Paragraph re-genotyping and exclusion of problematic regions. Apply release acceptance separately to each profile. The package currently has a regional synthetic FASTQ/BAM smoke test and a historical annotation regression. Whole-genome benchmarking and independent institutional acceptance are pending. [Paper methods](https://doi.org/10.1186/s13073-026-01653-7)
 
-### Install an offline evaluation bundle
+### Install the offline research bundle
 
-The institution's technical team can use the prebuilt Linux x86-64 bundle from the same PathoSV release record. Extract the archive to its final location, initialize it once, and configure the institution's validated PathoSV annotation directory and GRCh38 reference. A downloaded archive can be checked with its matching SHA-256 file.
+The institution's technical team can use the prebuilt Linux x86-64 bundle distributed by the Xin Li Lab. Extract the archive to its final location, initialize it once, and configure the institution's validated PathoSV annotation directory and GRCh38 reference. A downloaded archive can be checked with its matching SHA-256 file.
 
 ```sh
-tar -xzf PathoSV-0.9.0-rc.1-linux-x86_64.tar.gz
-cd PathoSV-0.9.0-rc.1-linux-x86_64
-./bin/pathosv init
-export PATHOSV_ANNOTATION_DIR=/institution/pathosv/annotation
+sha256sum -c PathoSV-0.9.0-linux-x86_64.tar.gz.sha256
+tar -xzf PathoSV-0.9.0-linux-x86_64.tar.gz
+cd PathoSV-0.9.0-linux-x86_64
+env -i PATH=/usr/bin:/bin LANG=C ./bin/self-test
+export PATHOSV_ANNOTATION_DIR="$PWD/app/ref_dir"
 ./bin/pathosv doctor
 ./bin/pathosv prepare-reference --fasta /institution/ref/GRCh38.fa \
   --output /institution/ref/reference.json
@@ -42,57 +51,14 @@ For a provisioned native environment, the two sample commands become:
   --reference /institution/ref/reference.json --tissue Brain-Cerebellum --output /results/S02
 ```
 
-### Build the OCI evaluation image
-
-Build the evaluation image from the intended Git revision. Record the full image ID alongside the commit.
-
-```sh
-revision="$(git rev-parse HEAD 2>/dev/null || cat REVISION)"
-docker build --platform linux/amd64 -f deploy/Dockerfile \
-  --build-arg PATHOSV_REVISION="$revision" -t pathosv:evaluation .
-docker image inspect pathosv:evaluation --format '{{.Id}}'
-```
-
-Place an uncompressed UCSC-style GRCh38 FASTA in a dedicated `reference` directory. Mount that directory writable for indexing. Use the same FASTA build for alignment and analysis. If the selected reference ships with a BWA `.alt` file, put it next to the FASTA before preparation.
-
-```sh
-docker run --rm --network none --user "$(id -u):$(id -g)" \
-  -v "$PWD/reference:/reference" pathosv:evaluation prepare-reference \
-  --fasta /reference/GRCh38.fa --output /reference/reference.json
-```
-
-### Run one sample
-
-Prepare host directories named `reference`, `input` and `results`. The receiving team can expose the same two commands as its local job templates. Use a non-identifying sample alias and a new output directory per attempt.
-
-**From paired FASTQ**
-
-```sh
-docker run --rm --network none --user "$(id -u):$(id -g)" \
-  -v "$PWD/reference:/reference:ro" -v "$PWD/input:/input:ro" \
-  -v "$PWD/results:/results" pathosv:evaluation run \
-  --reads /input/S01_R1.fastq.gz /input/S01_R2.fastq.gz \
-  --sample S01 --reference /reference/reference.json \
-  --tissue Retina --output /results/S01
-```
-
-**From BAM**
-
-```sh
-docker run --rm --network none --user "$(id -u):$(id -g)" \
-  -v "$PWD/reference:/reference:ro" -v "$PWD/input:/input:ro" \
-  -v "$PWD/results:/results" pathosv:evaluation run \
-  --bam /input/S02.bam --sample S02 --reference /reference/reference.json \
-  --tissue Brain-Cerebellum --output /results/S02
-```
-
-Run `docker run --rm --network none pathosv:evaluation tissues` to list the exact supported tissue names. For BAM, supplying the same reference used to align the data remains an input requirement. The workflow verifies chromosome names and lengths and checks any sequence MD5s present in its header. The BAM branch indexes a local link and records alignment QC. The FASTQ branch aligns reads, marks duplicates and generates a coordinate-sorted BAM. This profile covers germline short-read WGS, one sample at a time and primary chromosomes 1–22, X and Y. Run modes for exomes, long reads, CRAM, somatic samples and pedigree analysis require separate workflows or validation.
+Use `./bin/pathosv tissues` to check exact tissue names. Read the BAM reference identity status in run.json. A sequence dictionary without MD5 values cannot establish full reference identity.
 
 ### Read a run
 
 | File | Use |
 |---|---|
-| `PathoSV_report.html` | Offline review in a browser. Search by gene, ID or coordinate. Filter by SV type and review group. Open a row to see its candidate genes. |
+| `PathoSV_clinical_review.html` | Primary patient-context review. Open the technical report for research and raw evidence. |
+| `PathoSV_report.html` | Technical review in a browser. Search by gene, ID or coordinate. Filter by SV type and review group. Open a row to see its candidate genes. |
 | `candidate_svs.tsv` | One row per candidate SV, including length, background match status, ClinVar evidence and number of candidate genes. |
 | `candidate_sv_genes.tsv` | One row per candidate SV and Ensembl gene, including TDR, gene expression and number of contributing annotation rows. |
 | `PathoSV_summary.txt` | Run summary with counts, the maintainer and citation. |
@@ -137,20 +103,9 @@ python src/sv_pathogenic_annotaion.py \
 
 Run these commands from the repository root with the pinned Python environment. For an insertion, the workflow's AF interval uses the VCF POS and POS plus inserted length. TDR uses the insertion breakpoint. Other supported events use POS and END. Keep the raw caller VCF for coordinate review.
 
-### Verification
+### Verification and support
 
-Run the annotation and workflow checks from the repository root with the pinned runtime. The smoke test downloads a public GRCh38 chr1 slice, simulates non-patient paired reads, and reruns the resulting BAM through the same interface. It checks both simulated deletion breakpoints and compares both output paths byte for byte.
-
-```sh
-python -m unittest discover -s test -p 'test_workflow.py'
-PYTHONPATH=. python test/run_workflow_smoke.py
-```
-
-Use validated whole-genome inputs to assess call-level sensitivity, precision and review burden before assigning a stable release. Compare supported calls to the benchmark truth by event class and size, and check TDR and candidate rank on authorized examples from the paper's workflow. Review the output with a receiving analyst who completes the run from the handoff document alone.
-
-## Release and support
-
-GitHub is the canonical source, citation and release index. The stable release record should identify the exact Git tag and commit, SHA-256, supported input modes, validated platform, reference and annotation revisions, and a summary of regression, whole-genome and independent deployment checks. A pre-release is suitable for scoped institutional acceptance testing. Request operational support through the receiving team's technical route, and use the public issue tracker for reproducible software defects without sample data.
+For the offline distribution, run `./bin/self-test` in a newly extracted copy. This runs technical checks and compares synthetic paired FASTQ and BAM results. It does not require patient data or a full reference genome. For a source checkout see SOURCE_SETUP.md in the distribution branch. The published research workflow and data remain available on the main branch. Report reproducible defects via GitHub without sending patient records or raw results.
 
 ## Authors and citation
 
@@ -161,3 +116,196 @@ Xin Li initiated the PathoSV software development. Xin Li and Hong Jiang co-desi
 - [PathoSV online SV annotation](https://www.biosino.org/pathosv/)
 - [MoDs](https://github.com/xlilab/MoDs)
 - [Code, releases and issue reporting](https://github.com/xlilab/PathoSV)
+
+### Technical confidence for Manta calls
+
+`pathosv run` records technical confidence for every post-inversion-conversion
+Manta VCF record. Candidate SVs carry the tier and flags in the review HTML and
+in the two appended columns of `candidate_svs.tsv`.
+Candidate inclusion, gene pairs, and TDR ordering follow the existing workflow.
+For an existing Manta VCF, run the technical stage directly:
+
+```bash
+pathosv sv-confidence --vcf diploidSV.vcf.gz --output sample_sv_qc
+```
+
+The command needs no annotation reference, BAM, or second caller. For a joint
+VCF, specify `--vcf-sample`. Use the original germline VCF if caller-filtered
+records are needed. A PASS-only input yields a PASS-only audit. Summaries count
+**VCF records**, so two reciprocal BND rows are two records. BND pairing checks
+the reciprocal identifiers, both coordinates (allowing the declared CIPOS
+interval), and bracket orientation.
+Standalone scoring keeps the original VCF representation. To compare INV tiers
+with a full run, pass the same inversion-normalized VCF to both.
+
+- `high_confidence` requires caller PASS, no failing sample FT, an alternate GT, QUAL and sample GQ
+  both at least 20, at least three alternate paired-read counts and three
+  alternate split-read counts, and no technical review trigger. Treat PR and
+  SR as separate signal types because a fragment can contribute to both.
+- `exploratory` includes single-signal or lower-quality calls, imprecise
+  breakpoints, inversions lacking both orientation tags, reciprocal breakends,
+  affected mask positions, CNVs of at least 100 kb without supportive depth,
+  and all events spanning at least 10 Mb.
+- `retain_for_recall` includes caller-filtered records, missing alternate GT
+  or no observed alternate read support, unsupported variants or malformed
+  or invalid intervals. Conflicting depth or opposite-copy calls trigger a
+  separate evidence-conflict review queue.
+
+The FASTQ/BAM workflow uses the indexed sample alignment and bundled samtools.
+Large autosomal DEL/DUP use sparse 2 kb windows. Targeted 200 bp to <100 kb
+events also receive adaptive depth analysis. Read depth is a review signal,
+with GC calibration where sufficient matched controls are available.
+Q0 includes aligned bases from MAPQ 255. Q20 accepts only MAPQ 20 through
+254 because 255 denotes unavailable mapping quality. Both use the same
+flag exclusions and M, =, X bases. Supplied ratios never replace missing
+paired depth and breakpoint evidence for a novel core deletion.
+
+Optional `--mask-bed` uses 0-based half-open coordinates and the same assembly
+and contig names. The breakpoint_context field refers only to supplied
+intervals and automatic reference gaps in a prepared reference. A clear
+result is scoped to those intervals. See locus_review.tsv for the separate
+versioned difficult-region analysis in the integrated workflow. The
+standalone sv-confidence command only evaluates its own supplied mask.
+`--depth-tsv` accepts unique `caller_id` and
+`normalized_depth_ratio` columns from the same sample, where 1 is the
+expected copy-neutral depth for the locus. Supply only ratios from a
+depth procedure with appropriate ploidy, coverage, and repeat handling.
+For deletions, ratios at or below 0.75 support the call and ratios at or above
+0.9 are discordant. For duplications, the corresponding bounds are at or
+above 1.25 and at or below 1.1. Other ratios are inconclusive. Missing
+per-call depth remains unassessed in VCF-only mode. In the normal workflow,
+external and local depth are retained side by side. When one supports and the
+other contradicts the event, it appears in the conflict queue. PASS DEL/DUP
+of opposite direction with at least 80% reciprocal overlap also enter that
+queue. The separate `candidate_sv_review.tsv` and HTML review filter retain
+all candidates and expose their supporting or conflicting evidence.
+`sv_depth_windows.tsv` records the genomic windows, mean depth and per-event QC.
+
+`sv_technical_evidence.tsv` includes the input support values and review flags.
+`sv_technical_summary.json` records the ruleset and counts overall, by
+size and by SV type, with a separate breakdown for PASS records carrying an
+alternate genotype. These v1 thresholds are review heuristics. Technical tiers
+have no clinical classification or calibrated probability of call correctness.
+
+### Patient-context review
+
+The primary report is `PathoSV_clinical_review.html`. The original technical
+report is `PathoSV_report.html`. `clinical_sv_review.tsv` records four review
+tiers, their reasons, and variant verification prompts. C1 and C2 are visible
+on the primary page. C1 is split into C1a and C1b. C3 and C4 appear in the expandable appendix. The existing
+AF, TDR, candidate tables and their ordering are unchanged.
+
+Optionally pass `--clinical-context case.json`. Use a non-identifying case
+context and a laboratory-reviewed panel. The fields below use a fictional
+gene, disease and variant. The coordinates use PathoSV's GRCh38 VCF POS/END
+convention, including its insertion-length proxy for INS.
+
+```json
+{
+  "assembly": "GRCh38",
+  "version": "local-panel-2026-12",
+  "disease": "Example disease",
+  "hpo": ["HP:0001251"],
+  "inheritance": "AD",
+  "sample_qc": "pass",
+  "panel": [
+    {
+      "gene": "EXAMPLE",
+      "disease": "Example disease",
+      "hpo": ["HP:0001251"],
+      "mechanism": "HI",
+      "inheritance": "AD",
+      "source": "Local reviewed panel, record 1"
+    }
+  ],
+  "reviewed_variants": [
+    {
+      "chromosome": "chr1",
+      "start_1based": 100001,
+      "end_1based": 250001,
+      "sv_type": "DEL",
+      "gene": "EXAMPLE",
+      "disease": "Example disease",
+      "review": "expert_panel",
+      "source": "Local reviewed variant database, record 1"
+    }
+  ]
+}
+```
+
+Supported panel mechanism labels are HI, TS, other and unknown. Supported
+inheritance labels are AD, AR, XL and unknown. The expected QC values are pass,
+fail and not_assessed. The laboratory sets this field. Alignment QC is
+reported separately. Reviewed-variant provenance must be expert_panel or
+laboratory_confirmed. It identifies evidence for the variant and is distinct
+from confirmation in the current sample. C1a requires an exact reviewed variant and a disease match. C1b can retain a
+candidate without an exact reviewed variant when the supplied gene–disease
+evidence is strong or definitive, its own TDR is informative, and read depth
+supports a compatible whole-gene dosage mechanism. Both priority tiers require
+laboratory QC pass, an assessed unmasked breakpoint context, a compatible
+autosomal genotype, and no detected conflict. Matched population AF of at
+least 1% blocks priority pending review of ancestry and frequency quality.
+The protection branch retains such calls. An autosomal recessive allele with disease and functional evidence remains
+in C2. The report records whether a second allele or phase was supplied.
+In a case context, `allelic_evidence` optionally links `caller_id`, `gene`,
+`disease`, `phase` (in_trans, in_cis, unknown), `source`, `second_allele_id`
+and `second_allele_review` (P_LP or candidate). Reviewers supply this evidence.
+An in-trans P/LP counterpart can support C1a when the remaining gates pass.
+Novel whole-gene deletions of 200 bp to <100 kb require the joint evidence requirements for C1b. Partial exonic losses and breakpoint-dependent
+rearrangements receive explicit mechanism review in C2. Large dosage changes
+can enter C2 if depth and the disease mechanism support them. Limited evidence and justified conflicting calls
+can still warrant C2. HPO matching uses exact supplied identifiers. The bundled ClinVar
+snapshot has no review-star field and cannot by itself trigger C1.
+
+Sites with alternate-genotype records and a qualifying ClinVar, panel or
+reviewed-variant clue are collected before AF/TDR screening. Protected
+eligible sites receive independent functional annotation when needed. A site
+with low or absent TDR, common background AF or conflicting technical evidence
+can therefore remain available for review. The report shows TDR and MoDs for
+each disease-matched gene, and the TSV keeps the separate event-level maximum.
+Schema 7 preserves population match counts and evidence status. Near-opposite DEL/DUP at
+70–<80% reciprocal overlap receive a review warning. The 80% tier remains a
+distinct structural conflict.
+
+C1–C4 express review actions. Variant classification, family segregation and
+sample confirmation remain decisions for the laboratory. Reports without
+patient context or without a primary finding preserve the limits of the
+analysis. Full genotype/phase inference, HPO ontology scoring and clinical
+quality calibration are outside this release.
+
+
+An optional offline knowledge file can be supplied with `--clinical-knowledge`.
+It uses the same panel and reviewed-variant entry schema and requires
+`assembly: GRCh38`, `version`, `source` and `license`. Optional panel fields
+are `disease_aliases` (exact aliases or identifiers), and
+`gene_disease_evidence` (definitive, strong, moderate, unspecified). The package
+hash and provenance appear in the run record. Only disease- or HPO-matched
+knowledge panel entries enter the protection lookup for a case. The
+institution's explicit case panel and reviewed evidence can supplement it.
+
+## Coding and splice review (schema 12, GRCh38)
+
+The review tables use the bundled GENCODE v26 CDS and intronic splice intervals (two bases on each side of each intron in protein-coding transcripts). MANE Select and MANE Clinical labels come from the existing exon snapshot. Coordinates use [POS, END) with the VCF anchor excluded. INS uses the site and INV uses the two boundaries. These hits do not establish transcript loss, splice disruption, insertion orientation or phase. The tissue rank records the best affected transcript per gene and may refer to a different transcript than the MANE hit. Missing models and genes outside the supplied functional annotations require separate review.
+
+* core_del_review.tsv selects 200 bp to <100 kb deletions overlapping protein-coding exons, whole genes or splice windows. It keeps held records labelled for follow-up. Its rows are also present in coding_review.tsv. Do not sum these tables.
+* coding_review.tsv also tracks duplications, short events, protected sites and junctions. Clinical calls outside the eligible audit, including breakends, remain in the existing clinical tables. Confirm duplications by orientation and insertion site. For X and Y, review GRCh38 PAR boundaries and patient ploidy separately. A single heterozygous deletion calls for checking the second allele and phase where relevant. No SNV search or automatic phasing is performed.
+* Priority reflects existing clinical routing and evidence availability. Read support requires PR and SR each at least three using the existing technical rule. They are correlated signals. GC-normalized Q20 control windows of the corresponding width provide empirical 2.5th and 97.5th percentiles and MAD when at least 60 observations are available. These are background descriptors, not confidence intervals for a call or a diagnostic probability. The concordant label requires a simple autosomal event with strong dual-depth support, compatible GT, adequate junction evidence and a directional departure from background. Missing background, limited depth and overlapping events receive separate review labels. AF remains unresolved without appropriate support. The model has no per-locus background callable denominator.
+* No clinical tier, frequency, original call or integrated gate is changed by these review tables. Values in technical support columns do not override holds, patient QC or clinical routing. No clinical performance claim follows from retrospective concordance.
+
+## Locus-level review
+
+locus_review.tsv links chromosome, positions, type and caller ID to sample-level evidence. Breakpoint proximity is evaluated on the two adjacent bases using the GIAB v3.3 GRCh38 stratifications. Segmental duplications, low mappability, padded tandem repeats and homopolymers, other difficult intervals and the GIAB union are shown separately from reference gaps. difficult_fraction is overlap with the GIAB union only. The packaged UCSC hg38 gap track is also used for baseline sampling. Hard regions may still contain true events. The per-locus callable background denominator is unknown. See app/src/giab33.json for track paths and file digests. Source files are available from https://giab.s3.amazonaws.com/release/genome-stratifications/v3.3/GRCh38@all/ .
+
+The non-PAR model samples up to 96 autosomal, 80 X and 48 Y windows of 500 bp. A label is issued only for adequate coverage, stable windows and matching relative depth ranges. The label is a coverage proxy and cannot establish sex, karyotype, mosaicism or phase. PAR, boundaries and inconsistent models remain separate. Non-PAR Q0/Q20 ratios are descriptive only. The table column baseline_CN is the regional background expectation before any event, not a called genotype.
+
+Novel core DEL C1b review requires original disease, mechanism and QC checks plus PR and SR support, a compatible genotype, strong dual depth, directional departure from the calibrated background, reference gap assessment, no difficult breakpoint and a low-frequency match. Incomplete evidence stays pending and conflicting novel events receive separate review. A covered locus does not establish population rarity. Keep known, partial and clinically relevant events available for review. This release is for evaluation and lacks independent clinical validation.
+
+## Background evidence and scope
+
+The seven original PathoSV references include the published multi-cohort population AF table. An unmatched record is unresolved. The historical annotation files encode unmatched AF as a numeric placeholder of zero for compatibility. Check details/background_match_counts.tsv and use background_match_status in candidate_svs.tsv. The number of eligible calls is not a count of confirmed rare variants.
+
+A separate aggregate index tracks PASS Manta DEL and DUP calls in 196 samples from the 1000 Genomes Project. Each sample is counted at most once per query using precomputed corrections for overlapping intervals. At least two samples with the same type and at least 90% reciprocal overlap trigger review. Two pilot regions carry a review-only flag based on recurring 1KG alignment signals. Sites have no locus-specific callable denominator. Raw recurrence alone establishes neither population frequency nor artifact status.
+
+The distribution has no GTEx raw-call index, carrier bitmaps or private evidence database. Blank raw_gtex fields mean unassessed. A site already authorized to use the matching extended aggregate snapshot may set PATHOSV_RECURRENCE_DB to its local file. The software checks its digest and stops on mismatch. The extended profile also triggers review at nine of 831 GTEx samples. Record the cohort profile in run.json before comparing runs. With only 1KG available, group-only duplications shorter than 200 bp with unresolved topology, missing frequency and depth evidence and no specific evidence are held for recheck.
+
+The automated caller is Manta 1.6.0. Consult the original study for additional methods used in the publication. The ClinVar snapshot is dated October 2024. Review current evidence and conflicting interpretations before follow-up. Clinical sensitivity, specificity and diagnostic yield are unknown.

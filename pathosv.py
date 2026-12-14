@@ -20,7 +20,8 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
-from src.sv_results import EVENTS, GENES, LARGE_EVENT_BP, MATCH_COUNTS, REPORT, write_review_outputs
+from src import clinical_triage, sv_confidence, tissue_map
+from src.sv_results import EVENTS, GENES, LARGE_EVENT_BP, MATCH_COUNTS, REPORT, REVIEW, write_review_outputs
 
 ROOT = Path(__file__).resolve().parent
 REFERENCES = {
@@ -201,6 +202,10 @@ def prepare_reference(args):
         alternate = Path(str(fasta) + ".alt")
         if alternate.exists():
             parts.append(input_file(alternate, preserve_name=True))
+    from src.rd_review import gap_bed
+    gap=manifest.with_name(manifest.name+'.gaps.bed')
+    gap_bed(fasta,gap)
+    parts.append(gap)
     put_json(manifest, {
         "format": 1, "assembly": "GRCh38", "fasta": fasta.name, "contig_md5": md5s,
         "input_modes": ["BAM"] if bam_only else ["BAM", "FASTQ"],
@@ -250,6 +255,8 @@ def load_reference(value, needs_bwa):
                 alternate, preserve_name=True, label="BWA ALT index",
                 hint="Restore the .alt file recorded in the reference manifest.",
             ))
+    gap=manifest.with_name(manifest.name+'.gaps.bed')
+    if gap.name in data['sha256']:parts.append(input_file(gap,preserve_name=True))
     for part in parts:
         if sha256(part) != data["sha256"].get(part.name):
             raise ValueError(
@@ -404,6 +411,11 @@ def eligible_calls(vcf, output, lengths):
                 if end > lengths[chrom]:
                     counts["insertion_outside_annotation_interval"] += 1
                     continue
+            # Manta inversion conversion can emit coincident breakends.
+            # Keep their VCF evidence, never invent an annotation span.
+            if kind == "INV" and end == start and fields.get("SVLEN") == "0" and 1 <= start <= lengths[chrom] and "END" in fields:
+                counts["zero_span_inversion"] += 1
+                continue
             if not 1 <= start < end <= lengths[chrom]:
                 raise ValueError(f"Invalid SV interval in Manta VCF record {call_id}.")
             if end - start < 50:
@@ -421,6 +433,17 @@ def eligible_calls(vcf, output, lengths):
     return dict(counts)
 
 
+def annotate_function(source, tissue, prefix, log, refs, use_mods):
+    args = [sys.executable, ROOT / "src/sv_pathogenic_annotaion.py",
+            "--sv", source, "-o", prefix, "--tissue", tissue]
+    for key in ("gene", "exon", "gnocchi", "clinvar", "tpm_trans"):
+        args.extend([f"--{key}", refs[key]])
+    if use_mods:
+        args.extend(["--mods", refs["mods"]])
+    logged([args], log)
+    return prefix.with_name(f"{prefix.name}_{tissue}_transcriptom_annotation.txt")
+
+
 def annotate(calls, tissue, output, log, refs, use_mods):
     """Apply population AF first, then compute and rank tissue TDR for rare SVs."""
     prefix = output / "pathosv"
@@ -432,14 +455,7 @@ def annotate(calls, tissue, output, log, refs, use_mods):
         "--match-counts", match_counts,
     ]], log)
     rare = output / "pathosv_background_af_annotation_rare.txt"
-    args = [sys.executable, ROOT / "src/sv_pathogenic_annotaion.py",
-            "--sv", rare, "-o", prefix, "--tissue", tissue]
-    for key in ("gene", "exon", "gnocchi", "clinvar", "tpm_trans"):
-        args.extend([f"--{key}", refs[key]])
-    if use_mods:
-        args.extend(["--mods", refs["mods"]])
-    logged([args], log)
-    annotated = output / f"pathosv_{tissue}_transcriptom_annotation.txt"
+    annotated = annotate_function(rare, tissue, prefix, log, refs, use_mods)
     with annotated.open(newline="") as handle:
         reader = csv.DictReader(handle, delimiter="\t")
         fields = reader.fieldnames
@@ -518,12 +534,85 @@ def validate_annotation_assets(refs):
     return actual
 
 
+def targeted_annotations(output, case, annotations, tissue, log, refs, use_mods, mode="full", prefix="syndrome"):
+    """Reuse annotated pairs and compute missing group hits outside the primary evidence stream."""
+    case["_target_paths"]=[]
+    pairs=case.get("_syndrome_pairs",{})
+    candidates=case.get("_syndrome_calls",{})
+    from collections import defaultdict
+    seen=defaultdict(set)
+    if candidates:
+        for path in annotations:
+            for row in clinical_triage.read_rows(path):
+                key=clinical_triage.eligible_key(row)
+                if key in candidates:
+                    seen[key].add(row.get("SYMBOL","").upper())
+    pending={k for k in candidates if pairs[k]-seen[k]}
+    case["_pending"]=pending
+    case["_annotation_mode"]=mode
+    skipped=case["_skipped"]={}
+    if pending and mode=="screened" and case["sample_qc"]!="fail":
+        counts,background=clinical_triage.branch_frequencies(output)
+        for record in clinical_triage.read_rows(output/sv_confidence.EVIDENCE):
+            key=clinical_triage.technical_key(record)
+            if key in pending:
+                verdict=clinical_triage.syndrome.gate(key,record,counts,background,clinical_triage.HIGH_AF_REVIEW)
+                if verdict!="pass":
+                    skipped[key]=verdict
+        pending=pending-skipped.keys()
+    path=output/f"{prefix}_pending.tsv"
+    clinical_triage.write_tsv(path,("CHROM","START","END","SVTYPE","Call_ID"),
+                              (r for k,r in candidates.items() if k in pending))
+    if not pending or case["sample_qc"]=="fail":
+        return None
+    symbols=set().union(*(pairs[k] for k in pending))
+    subset=output/f"details/{prefix}_genes.tsv"
+    subset.parent.mkdir(exist_ok=True)
+    records=[r for r in clinical_triage.rows(refs["gene"]) if r["SYMBOL"].upper() in symbols]
+    if not records:
+        raise ValueError("Missing gene reference for protected syndrome hits.")
+    clinical_triage.write_tsv(subset,tuple(records[0]),records)
+    result=annotate_function(path,tissue,output/f"{prefix}_targeted",log,dict(refs,gene=subset),use_mods)
+    case["_target_paths"]=[result]
+    return result
+
+
+def kb_annotations(output,case,annotations,tissue,log,refs,use_mods):
+    if "_front" not in case:return
+    import time
+    start=time.monotonic()
+    f=case["_front"]
+    shadow=dict(_syndrome_pairs=f["pairs"],_syndrome_calls=f["calls"],sample_qc=case["sample_qc"])
+    targeted_annotations(output,shadow,annotations+case.get("_target_paths",[]),tissue,log,refs,use_mods,"screened","kb")
+    f["paths"]=shadow["_target_paths"]
+    f["requested"]=shadow["_pending"]-shadow["_skipped"].keys() if f["paths"] else set()
+    f["seconds"]+=time.monotonic()-start
+
+
 def run(args):
     """Run one sample and leave an auditable status record on success or failure."""
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", args.sample):
         raise ValueError("Use a short sample alias with letters, digits, periods, underscores or hyphens.")
     if args.threads < 1 or args.memory_gb < 1:
         raise ValueError("Threads and memory must be positive.")
+    case_path = getattr(args, "clinical_context", None)
+    knowledge = getattr(args, "clinical_knowledge", None)
+    knowledge_is_bundled = False
+    if knowledge is None:
+        bundled = ROOT / "clinical_knowledge.json.gz"
+        if bundled.is_file():
+            knowledge = bundled
+            knowledge_is_bundled = True
+    case = clinical_triage.read_case(case_path, knowledge)
+    if getattr(args,"specialty_panel",None) and not getattr(args,"evidence_kb",None):
+        raise ValueError("--specialty-panel requires --evidence-kb.")
+    if getattr(args,"evidence_kb",None):
+        case["_kb_folder"]=args.evidence_kb
+        case["_panel_id"]=getattr(args,"specialty_panel",None)
+    if knowledge_is_bundled:
+        expected = (ROOT / "clinical_knowledge.sha256").read_text(encoding="utf-8").split()
+        if expected != [case["knowledge"]["sha256"], bundled.name]:
+            raise ValueError("Bundled clinical knowledge failed its SHA-256 manifest check.")
     output = Path(args.output).expanduser().resolve()
     try:
         output.mkdir(exist_ok=False)
@@ -536,7 +625,8 @@ def run(args):
         "assembly": "GRCh38", "tissue": args.tissue, "paper": DOI, "repository": REPOSITORY,
         "maintainer": MAINTAINER, "development_initiator": "Xin Li",
         "source_revision": source_revision(),
-        "release": os.environ.get("PATHOSV_RELEASE", "source-checkout"),
+        "release": os.environ.get("PATHOSV_RELEASE", "0.9.0"),
+        "recurrence_profile": clinical_triage.recurrence.VERSION,
         "started_utc": datetime.now(timezone.utc).isoformat(),
         "interpretation": "Research candidate prioritization; review read and segregation evidence.",
         "tdr_feature_scope": TDR_FEATURE_SCOPE,
@@ -557,7 +647,8 @@ def run(args):
         status["annotation_reference_sha256"] = validate_annotation_assets(refs)
         if args.tissue not in choices(refs["tpm_trans"], 2):
             raise ValueError(f"Unrecognized tissue: {args.tissue!r}. Run 'pathosv tissues' and copy an exact name.")
-        use_mods = args.tissue in choices(refs["mods"], 1)
+        status["tissue_mapping"] = tissue_map.resolve(args.tissue, choices(refs["mods"],1))
+        use_mods = bool(status["tissue_mapping"]["mods"])
         status["mods"] = "annotated" if use_mods else "tissue_not_in_reference"
         samtools = tool("samtools")
         config_manta = Path(tool("configManta.py")).resolve()
@@ -594,13 +685,61 @@ def run(args):
         logged([[convert_inv, samtools, fasta, raw_vcf]], log, converted)
         calls = output / "eligible_sv.tsv"
         counts = eligible_calls(converted, calls, lengths)
+        begin("technical_confidence", "Recording Manta technical evidence and confidence tiers.")
+        gap=Path(args.reference).expanduser().resolve()
+        gap=gap.with_name(gap.name+'.gaps.bed')
+        supplied=getattr(args,'mask_bed',None)
+        masks=[m for m in (gap if gap.name in checksums else None,supplied) if m]
+        mask_path=None
+        if masks:
+            mask_path=output/'effective_mask.bed'
+            with mask_path.open('x') as fh:
+                for m in masks:
+                    for ch,(starts,ends) in sv_confidence.read_mask(m).items():
+                        for a,z in zip(starts,ends):print(ch,a,z,sep='\t',file=fh)
+        status['mask_scope']=dict(reference_gaps=gap.name in checksums,user_bed=bool(supplied),sha256=sha256(mask_path) if mask_path else None)
+        technical = sv_confidence.score_vcf(
+            converted, output, mask_bed=mask_path,
+            depth_tsv=getattr(args, "depth_tsv", None),
+            alignment=bam, samtools=samtools, lengths=lengths,
+        )
+        status["technical_confidence"] = technical
+        begin("clinical_protection", "Identifying reviewed and patient-context SVs before AF/TDR screening.")
+        protected, protected_calls, protected_eligible = clinical_triage.discover(
+            output, calls, output / sv_confidence.EVIDENCE, refs, case,
+        )
         begin("annotation", f"Annotating population frequency and TDR for {args.tissue}.")
         counts["rare"], _ = annotate(
             calls, args.tissue, output, log, refs, use_mods
         )
         begin("reporting", "Writing the event review report and analysis tables.")
         annotated = output / f"pathosv_{args.tissue}_transcriptom_annotation.txt"
-        write_review_outputs(output, annotated, status, counts)
+        write_review_outputs(
+            output, annotated, status, counts, technical_path=output / sv_confidence.EVIDENCE,
+        )
+        annotations = [annotated]
+        if protected_eligible:
+            annotations.append(annotate_function(
+                protected_calls, args.tissue, output / "clinical_protected", log, refs, use_mods,
+            ))
+        branch_path = targeted_annotations(output, case, annotations, args.tissue, log, refs, use_mods, getattr(args,"syndrome_annotation","full"))
+        kb_annotations(output,case,annotations,args.tissue,log,refs,use_mods)
+        from src import sv_burden
+        case["_burden"]=status["sv_burden"]=sv_burden.run(
+            output,converted,refs,annotated,protected_calls,bam,samtools,lengths,
+            sv_confidence.read_mask(mask_path),fasta=fasta)
+        from src import locus,sv_results
+        case['_gap_scope']='reference_gaps' if gap.name in checksums else ('user_only' if supplied else 'missing')
+        region_mask=sv_confidence.read_mask(mask_path)
+        case['_ploidy']=locus.sample_model(bam,samtools,lengths,region_mask)
+        targeted=[clinical_triage.eligible_key(r) for r in sv_results.read_rows(output/'sv_burden_audit.tsv') if r['CHROM'] in ('chrX','chrY') and (r['baseline_pass']=='1' or r['protected']=='1')]
+        case['_sex_rd']=locus.sex_depth(bam,samtools,lengths,region_mask,targeted)
+        bc=case["_burden"]["counts"]
+        counts["integrated_candidates"]=bc["low_AF"]+bc["unresolved"]
+        status["clinical_review"] = clinical_triage.write_findings(
+            output, protected, annotations, status, case, refs["clinvar"].name,
+        )
+        status["clinical_review"]["context_sha256"] = sha256(case_path) if case_path else None
         summary = [
             "PathoSV",
             MAINTAINER,
@@ -614,21 +753,32 @@ def run(args):
             f"Release: {status['release']}",
             f"Code revision: {status['source_revision']}",
             f"Eligible SVs: {counts.get('eligible', 0)}",
-            f"Rare SVs: {counts['rare']}",
-            f"Candidate SVs: {counts['tdr_prioritized_svs']}",
+            f"AF screen (includes unmatched): {counts['rare']}",
+            f"Integrated screen including unresolved: {counts['integrated_candidates']}",
+            f"Legacy TDR candidates: {counts['tdr_prioritized_svs']}",
             f"Unique candidate SV-gene pairs: {counts['tdr_prioritized_sv_gene_pairs']}",
             f"Large candidate SVs (at least 10 Mb): {counts['large_candidate_svs']}",
             f"TDR feature scope: {TDR_FEATURE_SCOPE}",
             f"Prioritization rule: TDR_raw > {TDR_THRESHOLD}",
-            f"Review report: {REPORT}",
+            f"Clinical review report: {clinical_triage.REPORT}",
+            f"Technical report: {REPORT}",
             "",
             "Results support research prioritization and review of sequencing and segregation evidence.",
             "Method and citation: " + DOI,
             "Code and issue reporting: " + REPOSITORY,
         ]
         (output / "PathoSV_summary.txt").write_text("\n".join(summary) + "\n", encoding="utf-8")
-        status.update(status="complete", stage="complete", counts=counts, output_schema_version=1, outputs={
-            "report": REPORT, "candidate_svs": EVENTS, "candidate_sv_genes": GENES,
+        status.update(status="complete", stage="complete", counts=counts, output_schema_version=12, outputs={"locus_review":"locus_review.tsv","core_del_review":"core_del_review.tsv","coding_review":"coding_review.tsv",
+            "integrated_candidates":"integrated_candidates.tsv", "dual_windows":"dual_windows.tsv","rd_segments":"rd_segments.tsv","rd_calibration":"rd_calibration.tsv","rd_controls":"rd_controls.tsv","recurrent_review":"recurrent_review.tsv",
+            "burden_audit":"sv_burden_audit.tsv", "burden_focus":"sv_burden_focus.tsv", "burden_summary":"sv_burden.json", "adaptive_windows":"adaptive_windows.tsv",
+            "report": clinical_triage.REPORT, "technical_report": REPORT, "clinical_review": clinical_triage.TABLE, "syndrome_review": "syndrome_review.tsv",
+            "syndrome_protection":"syndrome_protected.tsv", "syndrome_audit":"syndrome_audit.tsv",
+            "syndrome_pending":"syndrome_pending.tsv", "syndrome_annotations":branch_path.name if branch_path else None,
+            "knowledge_evidence": ["knowledge_evidence.tsv","phenotype_evidence.tsv"] if case.get("_kb_folder") else [],
+            "clinical_protection": protected_calls.name, "clinical_annotations": [path.name for path in annotations],
+            "candidate_svs": EVENTS, "candidate_sv_genes": GENES,
+            "technical_evidence": sv_confidence.EVIDENCE, "technical_summary": sv_confidence.SUMMARY,
+            "technical_review": REVIEW, "depth_windows": sv_confidence.DEPTH_WINDOWS,
             "legacy_prioritized_candidates": "prioritized_candidates.tsv",
             "annotation": annotated.name, "background_match_counts": MATCH_COUNTS,
         })
@@ -642,7 +792,7 @@ def run(args):
         put_json(state, status)
     print(
         f"PathoSV complete. Candidate SVs: {counts['tdr_prioritized_svs']}. "
-        f"Unique SV–gene pairs: {counts['tdr_prioritized_sv_gene_pairs']}. Report: {output / REPORT}",
+        f"Unique SV–gene pairs: {counts['tdr_prioritized_sv_gene_pairs']}. Report: {output / clinical_triage.REPORT}",
         file=sys.stderr,
     )
     print(state)
@@ -669,6 +819,8 @@ def main():
     check.add_argument("--reference", required=True, help="reference.json generated by prepare-reference.")
     check.add_argument("--bam-only", action="store_true", help="Check the BAM reference files without BWA indexes.")
     commands.add_parser("tissues", help="List exact names in the transcript TPM reference.")
+    confidence = commands.add_parser("sv-confidence", help="Triage technical evidence in an existing Manta VCF.")
+    sv_confidence.confidence_command(confidence)
     analysis = commands.add_parser(
         "run", help="Call and prioritize SVs from reads or a BAM.",
         usage="%(prog)s (--reads R1 R2 | --bam BAM) --sample SAMPLE --reference JSON "
@@ -684,6 +836,15 @@ def main():
     analysis.add_argument("--output", required=True, help="New directory for this run.")
     analysis.add_argument("--threads", type=int, default=8)
     analysis.add_argument("--memory-gb", type=int, default=16, help="Manta local scheduler memory.")
+    sv_confidence.evidence_options(analysis)
+    analysis.add_argument("--syndrome-annotation",choices=("full","screened"),default="full",
+                          help="Annotate all protected group hits or skip hits failing technical/AF gates.")
+    analysis.add_argument("--evidence-kb",type=Path,help="Optional internal offline evidence directory.")
+    analysis.add_argument("--specialty-panel",choices=("307","466"),help="Explicit PanelApp scope (307 retinal, 466 adult-onset ataxia).")
+    analysis.add_argument("--clinical-context", type=Path,
+                          help="Optional versioned GRCh38 JSON with disease, HPO, panel and reviewed evidence.")
+    analysis.add_argument("--clinical-knowledge", type=Path,
+                          help="Optional offline, versioned GRCh38 clinical knowledge JSON.")
     args = parser.parse_args()
     if args.command == "run" and not args.reference:
         analysis.error(f"--reference requires a prepared GRCh38 reference.json. {REFERENCE_SETUP}")
@@ -694,6 +855,8 @@ def main():
             fasta, _, _, _ = load_reference(args.reference, needs_bwa=not args.bam_only)
             mode = "BAM" if args.bam_only else "FASTQ and BAM"
             print(f"GRCh38 reference verified for {mode}: {fasta}")
+        elif args.command == "sv-confidence":
+            sv_confidence.run_command(args)
         elif args.command == "tissues":
             tpm = input_file(
                 annotation_directory() / REFERENCES["tpm_trans"], label="transcript expression reference",

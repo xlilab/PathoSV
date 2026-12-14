@@ -233,7 +233,12 @@ if select_tissue != "None":
     result_df_tpm_unique_tpm_percent_df = pd.concat([result_df_tpm_unique, tpm_percent_df], axis=1)
     
     if (args.mods != "None"):
-        mods_anno = pd.read_table(args.mods)[["ENSG", select_tissue]]
+        from tissue_map import resolve
+        mods_frame = pd.read_table(args.mods)
+        mod_column = resolve(select_tissue,list(mods_frame.columns)[1:])["mods"]
+        if not mod_column:
+            raise ValueError("No audited MoDs column for " + select_tissue)
+        mods_anno = mods_frame[["ENSG", mod_column]]
         mods_anno.columns = ["ENSG", "MODS"]
         result_df_tpm_unique_tpm_percent_mods_df = pd.merge(left=result_df_tpm_unique_tpm_percent_df, right=mods_anno, how="left", on="ENSG")
         result_df_tpm_unique_tpm_percent_mods_df.to_csv(output_prefix + "_" +select_tissue + "_transcriptom_annotation.txt", sep="\t", index=False, header=True)

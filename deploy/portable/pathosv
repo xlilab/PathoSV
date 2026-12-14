@@ -42,10 +42,11 @@ export PATH="$release_root/bin:$runtime/bin:$release_root/manta/bin:$PATH"
 export PATHOSV_RELEASE="$(cat "$release_root/RELEASE")"
 export PATHOSV_REVISION="$(cat "$release_root/REVISION")"
 export PYTHONNOUSERSITE=1
-unset PYTHONPATH PYTHONHOME
+unset PYTHONPATH PYTHONHOME PYTHONOPTIMIZE
 export OPENBLAS_NUM_THREADS=1
 
 if [[ "${1:-}" == "doctor" ]]; then
+    (cd "$release_root" && sha256sum -c --quiet SOURCE.sha256)
     printf 'PathoSV %s (%s)\n' "$PATHOSV_RELEASE" "$PATHOSV_REVISION"
     "$runtime/bin/python" -c 'import numpy, pandas; print("Python dependencies OK")'
     python2 -c 'import gzip, zlib; print("Manta legacy Python gzip OK")'
@@ -58,6 +59,10 @@ sys.path.insert(0, sys.argv[1])
 import pathosv
 
 try:
+    from src import recurrence, locus
+    recurrence.collect([],recurrence.DEFAULT)
+    locus.verify()
+    print('Raw recurrence profile:',recurrence.VERSION)
     paths = pathosv.annotation_paths()
     pathosv.validate_annotation_assets(paths)
     tissues = pathosv.choices(paths["tpm_trans"], 2)
