@@ -1,13 +1,36 @@
 # PathoSV: A Transcriptome-Aware Framework for Prioritizing Pathogenic Structural Variants
 
-> **[PathoSV 0.9.0 · Research distribution](https://github.com/xlilab/PathoSV/tree/release-0.9.0)** · [Source setup](https://github.com/xlilab/PathoSV/blob/release-0.9.0/SOURCE_SETUP.md) · [中文部署与验收](https://github.com/xlilab/PathoSV/blob/release-0.9.0/START_HERE.md) · [Release notes](https://github.com/xlilab/PathoSV/blob/release-0.9.0/RELEASE_NOTES.md)
->
-> For the Linux x86-64 GRCh38 workflow, use the versioned branch and the matching offline bundle from the Xin Li Lab. The source checkout requires local resources. The instructions below describe the original paper workflow. For research use only.
+<a id="quick-start"></a>
+
+## PathoSV 0.9.0 · Quick start
+
+**Linux x86-64 · GRCh38 · Paired FASTQ or coordinate-sorted BAM · Research use only**
+
+[中文安装与验收](INSTALL.md) · [Source snapshot](https://github.com/xlilab/PathoSV/tree/7aef3c483715ae36527711deb143720a2b405764) · [Release notes](https://github.com/xlilab/PathoSV/blob/7aef3c483715ae36527711deb143720a2b405764/RELEASE_NOTES.md) · [Citation](#how-to-cite)
+
+1. **Get the offline bundle.** Request `PathoSV-0.9.0-linux-x86_64.tar.gz` (352,750,432 bytes) from the [Xin Li Lab](mailto:lixin@sinh.ac.cn?subject=PathoSV%200.9.0%20research%20bundle) or your institutional coordinator. No sample data are required. GitHub source archives and a default clone do not contain the runtime and reference data.
+2. **Run the installer beside the bundle.** Download [install-0.9.0.sh](https://raw.githubusercontent.com/xlilab/PathoSV/main/install-0.9.0.sh) on a connected device and transfer both files to the analysis host. The installer works offline without sudo, Conda or system Python.
+
+```bash
+bash install-0.9.0.sh
+```
+
+3. **Look for `PASS PathoSV 0.9.0 installed`.** The installer verifies the pinned SHA-256, extracts to a new directory and compares 26 result tables from synthetic FASTQ and BAM runs. Preview `PathoSV-0.9.0-linux-x86_64/PathoSV-offline-test/from_fastq/PathoSV_clinical_review.html`. A real sample requires its matching full GRCh38 reference.
+
+[Verify the source with the bundled runtime](INSTALL.md#source) · [Reference preparation and troubleshooting](INSTALL.md#reference)
+
+**Interpretation.** An unmatched background frequency is unknown. A numeric zero in historical AF output can be a placeholder. Check `background_match_status` and `background_match_count` in `candidate_svs.tsv`. Separate raw recurrence screening defaults to 196 1KG samples. Blank GTEx recurrence means unassessed. Independent clinical performance has not been established.
+
+---
+
+## Original paper workflow
+
+The following sections document the original research scripts on `main`. For an installed 0.9.0 bundle use `bin/pathosv` and the [0.9.0 guide](INSTALL.md).
 
 [![Python Version](https://img.shields.io/badge/python-3.x-blue.svg)](https://www.python.org/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
-**PathoSV** is a computational framework to identify and prioritize pathogenic structural variants (SVs) by quantifying their dosage-disrupting impact within a specific tissue context. It is particularly effective for diagnosing rare genetic disorders, such as neurodegenerative conditions.
+**PathoSV** is a computational framework to identify and prioritize pathogenic structural variants (SVs) by quantifying their dosage-disrupting impact within a specific tissue context. It supports research into rare genetic disorders, including neurodegenerative conditions.
 
 <img width="872" height="497" alt="PathoSV" src="https://github.com/user-attachments/assets/b54acf68-da49-46e4-bee6-67cd44fb2bb0" />
 
@@ -46,9 +69,11 @@ The PathoSV workflow is a rigorous, multi-step filtering cascade designed to sys
 2.  **Population Filtering:** A stringent filter removes common polymorphisms by leveraging allele frequencies from large-scale, multi-ancestral reference cohorts (1000 Genomes Project East Asian and GTEx European). Rare variants are defined as those with a combined background allele frequency < 0.01.
 3.  **Transcriptome-Aware Prioritization:** The final and most crucial step uses the tissue-specific **Transcript Disruption Ratio (TDR)** to prioritize variants with the highest predicted functional impact. A TDR > 0.25 is used as the threshold to identify variants with a substantial biological effect.
 
-This cascade dramatically reduces the number of candidates, leaving an average of only 2-5 high-confidence SVs per individual for final clinical interpretation.
+Candidate counts depend on the sample, tissue, filters and disease context. They are not an acceptance threshold for the 0.9.0 workflow.
 
 ## Installation
+
+**Original scripts only.** For the current Linux distribution, follow [Quick start](#quick-start).
 
 PathoSV is written in Python 3 and requires the `numpy` and `pandas` libraries.
 
