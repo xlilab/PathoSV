@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="660" viewBox="0 0 1200 660" role="img" aria-labelledby="title desc">
+<title id="title">PathoSV: tissue-specific gene dosage disruption</title>
+<desc id="desc">The same deletion disrupts transcript A in two tissues, but transcript A contributes different fractions of total transcript expression. Illustrative TDR values 0.82 and 0.08 are integrated with technical, population and disease evidence for research prioritization.</desc>
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#64748b"/></marker></defs>
+<rect width="1200" height="660" fill="#fff"/>
+<g font-family="Helvetica,Arial,sans-serif" fill="#18344a">
+<text x="36" y="45" font-size="29" font-weight="700">PathoSV | Tissue-specific gene dosage disruption</text>
+<text x="36" y="73" font-size="17" fill="#516577">Transcriptome-aware interpretation of structural variants</text>
+<g stroke="#d6e1e8" stroke-width="1.5" fill="#f6f9fc"><rect x="36" y="100" width="242" height="398" rx="12"/><rect x="310" y="100" width="578" height="398" rx="12"/><rect x="920" y="100" width="244" height="398" rx="12"/></g>
+<g font-size="18" font-weight="700"><text x="54" y="130" fill="#245478">1  Genomic evidence</text><text x="328" y="130" fill="#087e82">2  Tissue-specific TDR</text><text x="938" y="130" fill="#245478">3  Evidence integration</text></g>
+<g font-size="15"><text x="54" y="165">Paired-end WGS</text><text x="54" y="187">FASTQ / matched BAM</text><text x="54" y="233" font-weight="700">SV detection</text><text x="54" y="255">Manta · PR / SR</text><text x="54" y="300" font-weight="700">Technical review</text><text x="54" y="322">Read depth · genotype</text><text x="54" y="344">Mapping quality · GC</text><text x="54" y="366">Difficult regions</text><text x="54" y="417" font-weight="700">Output</text><text x="54" y="439">Credible SV evidence</text><text x="54" y="461" fill="#516577">Uncertain calls retained</text></g>
+<g stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"><path d="M157 196V214"/><path d="M157 264V282"/><path d="M157 377V397"/><path d="M279 300H302"/><path d="M889 300H912"/></g>
+<text x="328" y="160" font-size="15" font-weight="700">Same genomic deletion, same transcript structures</text>
+<rect x="539" y="172" width="55" height="100" rx="4" fill="#fbe6d8"/><path d="M539 175V268M594 175V268" stroke="#d55e29" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="566" y="186" font-size="12" fill="#ad4824" text-anchor="middle">DEL</text>
+<g stroke="#8a9eaa" stroke-width="2"><path d="M471 211H717"/><path d="M471 253H717"/></g>
+<g fill="#0c9092"><rect x="471" y="201" width="34" height="20" rx="2"/><rect x="683" y="201" width="34" height="20" rx="2"/><rect x="471" y="243" width="34" height="20" rx="2"/><rect x="683" y="243" width="34" height="20" rx="2"/></g>
+<rect x="549" y="201" width="35" height="20" rx="2" fill="#d55e29"/>
+<g font-size="14"><text x="328" y="216">Transcript A</text><text x="328" y="258">Transcript B</text><text x="731" y="216" fill="#ad4824">disrupted</text><text x="731" y="258" fill="#087e82">preserved</text></g>
+<path d="M328 285H869" stroke="#d6e1e8"/>
+<text x="328" y="310" font-size="15" font-weight="700">Expression fractions differ across tissues</text>
+<g font-size="16" font-weight="700"><text x="328" y="347">Tissue A</text><text x="328" y="393">Tissue B</text><text x="850" y="347" text-anchor="end" fill="#ad4824">TDR 0.82</text><text x="850" y="393" text-anchor="end" fill="#ad4824">TDR 0.08</text></g>
+<g><rect x="430" y="329" width="300" height="24" rx="3" fill="#0c9092"/><rect x="430" y="329" width="246" height="24" rx="3" fill="#d55e29"/><rect x="430" y="375" width="300" height="24" rx="3" fill="#0c9092"/><rect x="430" y="375" width="24" height="24" rx="3" fill="#d55e29"/></g>
+<g font-size="13"><rect x="430" y="417" width="12" height="12" fill="#d55e29"/><text x="448" y="428">Disrupted output</text><rect x="601" y="417" width="12" height="12" fill="#0c9092"/><text x="619" y="428">Preserved output</text></g>
+<text x="328" y="459" font-size="15" font-weight="700">TDR = disrupted transcript expression / total gene expression</text><text x="328" y="481" font-size="13" fill="#516577">Illustrative expression fractions; not measured data or pathogenicity probabilities.</text>
+<g font-size="15"><text x="938" y="165" font-weight="700">Population evidence</text><text x="938" y="187">AF · 1KG recurrence</text><text x="938" y="230" font-weight="700">Dosage sensitivity</text><text x="938" y="252">MoDs · tissue context</text><text x="938" y="295" font-weight="700">Disease evidence</text><text x="938" y="317">Gene · phenotype</text><text x="938" y="339">Inheritance · mechanism</text><text x="938" y="382" font-weight="700">Technical credibility</text><text x="938" y="404">Breakpoint · RD · QC</text><text x="938" y="461" fill="#516577">Evidence kept distinct</text></g>
+<g stroke="#64748b" stroke-width="2" fill="none" marker-end="url(#arrow)"><path d="M1042 499V523"/></g>
+<rect x="36" y="530" width="1128" height="75" rx="10" fill="#e8f3f3" stroke="#b6d8da"/>
+<text x="600" y="559" font-size="21" text-anchor="middle" font-weight="700" fill="#087e82">Interpretable research candidates and evidence reports</text>
+<text x="600" y="584" font-size="16" text-anchor="middle">Prioritized patient-context review · Technical evidence · Supplementary research leads</text>
+<text x="36" y="638" font-size="13" fill="#516577">Xin Li Lab · Shanghai Institute of Nutrition and Health, Chinese Academy of Sciences</text><text x="1164" y="638" font-size="13" text-anchor="end" fill="#516577">Research use only</text>
+</g></svg>
