@@ -17,7 +17,7 @@ Linux x86-64 · GRCh38 · 单样本胚系短读长全基因组测序 · 科研�
 - [完整 Linux 运行包 PathoSV-0.9.0-linux-x86_64.tar.gz](https://github.com/xlilab/PathoSV/releases/download/v0.9.0/PathoSV-0.9.0-linux-x86_64.tar.gz)（336.4 MiB，352,750,432 字节）
 - [安装脚本 install-0.9.0.sh](https://github.com/xlilab/PathoSV/releases/download/v0.9.0/install-0.9.0.sh)
 
-GitHub 的 Source code、Download ZIP 及默认 clone 均不包含完整运行环境。
+GitHub 的 Source code、Download ZIP 或 git clone 提供源码，不包含完整运行环境及配套注释。日常分析请选择完整运行包。
 
 将运行包和安装脚本放在同一目录。使用普通用户，选择可写、允许执行的本地磁盘。建议安装路径只使用英文字母、数字、点、下划线和连字符。除压缩包外，建议预留至少 2 GB 空间用于安装及合成测试。正式分析另计。
 
@@ -36,14 +36,17 @@ bash install-0.9.0.sh /data/PathoSV-0.9.0-linux-x86_64.tar.gz /data/PathoSV-0.9.
 <details>
 <summary>可选 · 在联网 Linux 主机上下载两个文件并核对脚本 SHA-256</summary>
 
-在新目录运行以下命令。看到 `install-0.9.0.sh: OK` 后，将脚本和完整运行包一起转到分析主机，按上方命令安装。
+在联网主机的新目录运行以下命令。网络通畅时可直接安装；如分析主机无法联网或下载较慢，可在其他电脑下载并传入。完整运行包支持断点续传；请勿将远端脚本直接通过管道交给 Bash 执行。
 
 ```bash
+mkdir PathoSV-download && cd PathoSV-download
 base=https://github.com/xlilab/PathoSV/releases/download/v0.9.0
 curl -fL --retry 3 -C - -O "$base/PathoSV-0.9.0-linux-x86_64.tar.gz" &&
-curl -fL -O "$base/install-0.9.0.sh" &&
+curl -fL --retry 3 -O "$base/install-0.9.0.sh" &&
   echo 'a9e1fe40241e647358a3a8f04d55064476a109322406903ab1da83c6ae042ae9  install-0.9.0.sh' | sha256sum -c -
 ```
+
+若当前即为分析主机，且上面校验通过，执行 `bash install-0.9.0.sh`。网络获取失败不代表软件安装失败；可改用同一摘要的离线包。
 
 如已下载两个脚本，也可将 [installers.sha256](https://github.com/xlilab/PathoSV/releases/download/v0.9.0/installers.sha256) 放在同一目录，运行 `sha256sum -c installers.sha256` 同时核对两者。
 

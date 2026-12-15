@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd -- "$(dirname -- "$0")/.." && pwd -P)"
+if [[ "$#" -gt 1 ]]; then
+    printf '%s\n' 'Usage: ./bin/self-test [new-output-directory]' >&2
+    exit 2
+fi
+work="${1:-$PWD/PathoSV-offline-test}"
+test ! -e "$work" && test ! -L "$work" || {
+    printf 'Test output already exists: %s\n' "$work" >&2
+    exit 1
+}
+unset PATHOSV_RECURRENCE_DB PYTHONOPTIMIZE
+"$root/bin/pathosv" init
+export PATHOSV_ANNOTATION_DIR="$root/app/ref_dir"
+"$root/bin/pathosv" doctor
+export PATH="$root/bin:$root/runtime/bin:$root/manta/bin:/usr/bin:/bin"
+export PATHOSV_RELEASE="$(cat "$root/RELEASE")" PATHOSV_REVISION="$(cat "$root/REVISION")"
+export PYTHONNOUSERSITE=1 OPENBLAS_NUM_THREADS=1
+unset PYTHONPATH PYTHONHOME PYTHONOPTIMIZE
+PYTHONPATH="$root/app" "$root/runtime/bin/python" "$root/self-test/test_sv_depth.py"
+PYTHONPATH="$root/app" "$root/runtime/bin/python" -m unittest discover -s "$root/self-test" -p test_clinical_triage.py
+exec "$root/runtime/bin/python" "$root/self-test/verify.py" "$work"
