@@ -625,7 +625,7 @@ def run(args):
         "assembly": "GRCh38", "tissue": args.tissue, "paper": DOI, "repository": REPOSITORY,
         "maintainer": MAINTAINER, "development_initiator": "Xin Li",
         "source_revision": source_revision(),
-        "release": os.environ.get("PATHOSV_RELEASE", "0.9.0"),
+        "release": os.environ.get("PATHOSV_RELEASE", "0.9.1"),
         "recurrence_profile": clinical_triage.recurrence.VERSION,
         "started_utc": datetime.now(timezone.utc).isoformat(),
         "interpretation": "Research candidate prioritization; review read and segregation evidence.",
@@ -740,6 +740,10 @@ def run(args):
             output, protected, annotations, status, case, refs["clinvar"].name,
         )
         status["clinical_review"]["context_sha256"] = sha256(case_path) if case_path else None
+        from src import review_visual
+        status["report_visuals"] = review_visual.render(
+            output, status, status["clinical_review"], refs["exon"].parent
+        )
         summary = [
             "PathoSV",
             MAINTAINER,

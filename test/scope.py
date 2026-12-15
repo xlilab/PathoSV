@@ -15,7 +15,7 @@ def verify(k):
           ("MONDO:0012984",[],"disease_match","ABHD12"),("MONDO:0012984",["HP:9999999"],"partial","ABHD12")]:
             case.write_text(json.dumps(dict(assembly="GRCh38",disease=disease,hpo=hpo,sample_qc="pass")))
             ctx=ct.read_case(case,k)
-            out=ct.report(p,[],ctx,dict(sample_alias="test",assembly="GRCh38",tissue="Retina",release="0.9.0"),"test",0)
+            out=ct.report(p,[],ctx,dict(sample_alias="test",assembly="GRCh38",tissue="Retina",release="0.9.1"),"test",0)
             print(disease,hpo,out["coverage"]["state"],out["coverage"]["matched_genes"],flush=True)
             assert out["coverage"]["state"]==state
             assert out["conclusion"] in (p/ct.REPORT).read_text()

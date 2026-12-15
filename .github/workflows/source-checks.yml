@@ -23,7 +23,8 @@ jobs:
           python3 --version
           python3 -c 'import sys; assert sys.version_info >= (3, 11)'
           python3 -m compileall -q pathosv.py src tools test deploy
-          bash -n install-0.9.0.sh verify-source-0.9.0.sh
+          bash -n install-0.9.1.sh
+          bash -n verify-source-0.9.1.sh
           export PYTHONPATH="$PWD:$PWD/test"
           python3 -m unittest -v \
             test_sv_depth.LocalDepthTests.test_low_flanks_and_variable_event_depth_are_flagged \

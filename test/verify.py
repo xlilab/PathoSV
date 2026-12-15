@@ -77,3 +77,11 @@ for root in (fastq,bam):
     page=(root/'PathoSV_clinical_review.html').read_text()
     assert 'GTEx 原始复现未评估' in page
 print('PASS missing cohort is explicitly unassessed')
+
+for root in (fastq, bam):
+    page=(root/'PathoSV_clinical_review.html').read_text()
+    state=json.loads((root/'run.json').read_text())
+    assert '<main id="review091">' in page and 'id="full"' in page
+    assert state["report_visuals"]["primary"] == 0
+    assert "本次无主表候选" in page
+print("PASS integrated review summary and complete original detail")

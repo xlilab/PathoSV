@@ -1,4 +1,4 @@
-"""Stage pinned resources from a verified local PathoSV 0.9.0 bundle."""
+"""Stage pinned resources from a verified local PathoSV 0.9.1 bundle."""
 from pathlib import Path
 import argparse
 import hashlib
@@ -17,8 +17,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path, help="Unpacked Linux distribution directory")
     bundle = parser.parse_args().bundle.resolve()
-    if (bundle / "RELEASE").read_text().strip() != "0.9.0":
-        raise SystemExit("Expected the PathoSV 0.9.0 bundle.")
+    if (bundle / "RELEASE").read_text().strip() != "0.9.1":
+        raise SystemExit("Expected the PathoSV 0.9.1 bundle.")
     entries = (ROOT / "RESOURCE_MAP.sha256").read_text().splitlines()
     with TemporaryDirectory(dir=ROOT) as tmp:
         pending = []
@@ -41,7 +41,7 @@ def main():
         for staged, dst in pending:
             dst.parent.mkdir(parents=True, exist_ok=True)
             staged.rename(dst)
-    print(f"Verified {len(entries)} resources for PathoSV 0.9.0")
+    print(f"Verified {len(entries)} resources for PathoSV 0.9.1")
 
 
 if __name__ == "__main__":

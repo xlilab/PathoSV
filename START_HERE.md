@@ -1,6 +1,6 @@
-# PathoSV 0.9.0 多中心科研分发版
+# PathoSV 0.9.1 多中心科研分发版
 
-2026-12-14 · Linux x86-64 · GRCh38 · 单样本胚系短读长全基因组测序
+2026-12-15 · Linux x86-64 · GRCh38 · 单样本胚系短读长全基因组测序
 
 李昕发起软件开发，刘栩冰、沈浩煜开发算法。中国科学院上海营养与健康研究所李昕课题组维护。PathoSV 综合断点、读深、群体频率、组织表达和疾病表型等多模态证据，提供结构变异与组织特异基因剂量干扰的科研复核线索。仅供科研，未经独立临床效能验证。主表为空不能排除遗传病。
 
@@ -9,9 +9,9 @@
 在可写、可执行的 Linux 本地磁盘上，将压缩包与同名 .sha256 文件放入同一目录。建议路径使用英文且不含空格。以普通用户执行以下命令。需要 bash、GNU 基础工具、tar、gzip 和 flock。首次运行会将运行时绑定到当前目录。换位置时请重新解压。
 
 ```sh
-sha256sum -c PathoSV-0.9.0-linux-x86_64.tar.gz.sha256
-tar -xzf PathoSV-0.9.0-linux-x86_64.tar.gz
-cd PathoSV-0.9.0-linux-x86_64
+sha256sum -c PathoSV-0.9.1-linux-x86_64.tar.gz.sha256
+tar -xzf PathoSV-0.9.1-linux-x86_64.tar.gz
+cd PathoSV-0.9.1-linux-x86_64
 env -i PATH=/usr/bin:/bin LANG=C ./bin/self-test
 ```
 
@@ -29,3 +29,11 @@ env -i PATH=/usr/bin:/bin LANG=C ./bin/self-test
 4. 运行错误请记录阶段、版本、操作系统与脱敏报错。请勿在公开问题区上传真实样本、读段、变异或患者报告。
 
 论文与引用见 CITATION.cff。源码与反馈 https://github.com/xlilab/PathoSV
+
+## 4　新版报告使用说明
+
+在浏览器中打开 PathoSV_clinical_review.html。顶部按原始顺序列出主表候选。“完整明细与附录”保留原有全部分流证据与技术报告链接。“打印复核摘要”仅打印摘要，完整复核请同时保留整个输出目录。图表离线可用。
+
+单疾病基因缺失仅在参考文件校验通过、转录本匹配且目标组织 TDR 与原表一致时绘图。按 GENCODE v26 外显子重叠筛选转录本，使用 55 组织参考表达矩阵计算受影响 TPM 与基因总 TPM 之比。总 TPM 为零时不计算，低于 1 的提示仅用于阅读。其余结构变异参阅断点与原始证据。事件最高值不能替代疾病基因分值。run.json 中 report_visuals 分别记录主表事件数 primary、复算通过数 verified 和尝试复算但未通过数 unverified。
+
+本版沿用 0.9.0 的分析算法、参考数据和分级。请在新目录安装，勿覆盖已有环境。若使用随包脚本，可用 bash install-0.9.1.sh 一次完成归档校验、初始化与自检。

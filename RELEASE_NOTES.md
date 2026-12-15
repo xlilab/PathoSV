@@ -1,17 +1,27 @@
-# 0.9.0 · 2026-12-14
+# PathoSV 0.9.1 多模态结构变异复核报告更新
 
-Research distribution for Linux x86-64. [Chinese deployment guide](START_HERE.md) · [Source setup](SOURCE_SETUP.md) · [Original study](https://doi.org/10.1186/s13073-026-01653-7)
+2026-12-15　|　Linux x86-64　|　GRCh38　|　科研使用
 
-- One workflow supports paired FASTQ or a matched coordinate-sorted BAM for a single GRCh38 genome. The offline distribution includes a self-test and versioned checksums.
-- Technical evidence, tissue-specific dosage effects and patient-context review are reported separately. Supplementary tables retain uncertain events for follow-up.
-- The published multi-cohort AF table is unchanged. The extra raw recurrence screen covers 196 1KG samples. Missing GTEx raw recurrence is explicitly unassessed. No per-individual background call index is included.
-- In retrospective regression across 40 development cases, all 34 historical targets kept their review destinations compared with RC22 in each mode. Research candidates changed because the background resources differ. The historical targets, paired synthetic inputs and event counts do not establish clinical performance. No clinical deployment or independent validation is claimed.
-- The optional extended evidence database is not included. Check annotation dates and applicability before interpreting any result.
+## 安装
 
-## Offline bundle distributed by the Xin Li Lab
+将安装脚本和压缩包放在同一目录，在可写、可执行的本地磁盘运行 `bash install-0.9.1.sh`。脚本会核对压缩包、初始化独立运行环境并完成合成数据验收。不覆盖已有目录。详细要求见同目录部署与验收文档。
 
-`PathoSV-0.9.0-linux-x86_64.tar.gz` · 352,750,432 bytes
+## 变化
 
-SHA-256 `fa0b36f97f5bd87070e8ed529f14b0a44f70a5f55e455a92af7ec0fdd0c0df3f`
+- 沿用 0.9.0 的检测、频率、剂量和分级规则。入口仍为 PathoSV_clinical_review.html。多候选按原始次序逐项展示，原报告保留在“完整明细与附录”。
+- 复核摘要并列展示断点支持、深度状态、遗传方式、相位和待验证事项。没有主表候选时单列补证和技术证据覆盖范围。无候选不能排除遗传病因。
+- 仅对满足参考校验、转录本匹配和 TDR 复算条件的单疾病基因缺失绘制结构图与 55 组织分布。其余类型保留原表证据。事件最大值与疾病基因值分别标注。图示比例来自参考组织表达，不能据此计算患者实际表达下降幅度。
+- 可离线展开转录本、筛选组织并打印摘要。请留存整个输出目录，以便查阅原始表格与技术报告。
 
-Use the matching .sha256 file for the Linux archive. The GitHub source archive is a different artifact. Please cite the article in CITATION.cff and record version 0.9.0, revision, inputs and selected resource profile.
+## 验收范围
+
+- 全新目录安装与 doctor 通过。3 项深度测试、57 项临床分流测试通过。合成 FASTQ、BAM 两条流程与 0.9.0 对照，四次运行的 26 张结果表逐字节一致。
+- 40 例既有输出分别回放 VCF 与深度模式。80 份报告均保留原始明细与主表数量。VCF 模式有 25 条主表记录，深度模式有 28 条。合计 47 条缺失记录的目标组织 TDR 复算一致，6 条倒位记录保留原始证据。两种模式包含相同病例，不代表独立样本。
+- 另以合成字段测试重复、插入、倒位、断点、缺失参考资料及质控未通过时的呈现。安装脚本拒绝缺包、校验失败、已有目录、不支持的路径和已有符号链接。
+- 历史回放复用既有分析表，未重跑 40 例原始测序数据。以上为软件及报告验收，未验证临床敏感度、特异度或诊断效能。
+
+## 文件核验
+
+压缩包为 `PathoSV-0.9.1-linux-x86_64.tar.gz`，共 354,569,330 字节。
+
+SHA-256　`15bab9d455b18c8f02960159061a8596fbb1a385754c7424a9da241082410349`
