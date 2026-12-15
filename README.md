@@ -10,9 +10,9 @@ Xin Li Lab · Shanghai Institute of Nutrition and Health, Chinese Academy of Sci
 
 PathoSV estimates the fraction of a gene's tissue-specific transcript output disrupted by a structural variant (SV), using the **Transcript Disruption Ratio (TDR)**. It combines technical evidence, population frequency and recurrence, transcript expression, dosage sensitivity (MoDs), and disease-related evidence to prioritize research candidates for review.
 
-<img width="872" alt="Original PathoSV scientific framework from the published study" src="https://github.com/user-attachments/assets/b54acf68-da49-46e4-bee6-67cd44fb2bb0" />
+<img width="1100" alt="PathoSV scientific mechanism: the same structural variant can disrupt different fractions of transcript output across tissues" src="docs/assets/pathosv-mechanism.svg" />
 
-*Scientific framework from the original study; the automated 0.9.0 calling profile differs from the published multi-caller workflow.*
+*Mechanism and release-workflow schematic. Expression fractions are illustrative, not measured data or pathogenicity probabilities. The original published multi-caller workflow is preserved in [paper-2026](https://github.com/xlilab/PathoSV/tree/paper-2026).*
 
 ## Quick start
 
