@@ -12,9 +12,11 @@ Linux x86-64 · GRCh38 · 单样本胚系短读长全基因组测序 · 科研�
 
 ## 首次安装
 
+[GitHub Release v0.9.0](https://github.com/xlilab/PathoSV/releases/tag/v0.9.0) 提供源码、安装脚本、源码验证脚本和校验文件。完整 Linux 运行包按机构定向提供。
+
 向项目对接人或[李昕课题组](mailto:lixin@sinh.ac.cn?subject=PathoSV%200.9.0%20research%20bundle)索取 **PathoSV-0.9.0-linux-x86_64.tar.gz**（352,750,432 字节）。联系邮箱为 lixin@sinh.ac.cn。注明单位、用途和系统架构即可，请勿发送患者资料。GitHub 的 Source code、Download ZIP 及默认 clone 均不包含完整运行环境。
 
-将运行包和[安装脚本](https://raw.githubusercontent.com/xlilab/PathoSV/main/install-0.9.0.sh)放在同一目录。使用普通用户，选择可写、允许执行的本地磁盘。建议安装路径只使用英文字母、数字、点、下划线和连字符。除压缩包外，建议预留至少 2 GB 空间用于安装及合成测试。正式分析另计。
+将运行包和[安装脚本](https://github.com/xlilab/PathoSV/releases/download/v0.9.0/install-0.9.0.sh)放在同一目录。使用普通用户，选择可写、允许执行的本地磁盘。建议安装路径只使用英文字母、数字、点、下划线和连字符。除压缩包外，建议预留至少 2 GB 空间用于安装及合成测试。正式分析另计。
 
 ```bash
 bash install-0.9.0.sh
@@ -27,6 +29,20 @@ bash install-0.9.0.sh /data/PathoSV-0.9.0-linux-x86_64.tar.gz /data/PathoSV-0.9.
 ```
 
 **验收成功**时，命令退出码为 0，末尾显示 `PASS PathoSV 0.9.0 installed`。默认目录为 `PathoSV-0.9.0-linux-x86_64`。其中 `install.log` 保存检查记录，`PathoSV-offline-test/from_fastq/` 和 `from_bam/` 各有一份 `run.json` 和 `PathoSV_clinical_review.html`。合成样例无需完整参考，验收比较两条输入路径的 26 张结果表。
+
+<details>
+<summary>可选 · 在联网 Linux 主机上下载安装脚本并核对 SHA-256</summary>
+
+在新目录运行以下命令。看到 `install-0.9.0.sh: OK` 后，将脚本和完整运行包一起转到分析主机，按上方命令安装。
+
+```bash
+curl -fL https://github.com/xlilab/PathoSV/releases/download/v0.9.0/install-0.9.0.sh -o install-0.9.0.sh &&
+  echo 'a9e1fe40241e647358a3a8f04d55064476a109322406903ab1da83c6ae042ae9  install-0.9.0.sh' | sha256sum -c -
+```
+
+如已下载两个脚本，也可将 [installers.sha256](https://github.com/xlilab/PathoSV/releases/download/v0.9.0/installers.sha256) 放在同一目录，运行 `sha256sum -c installers.sha256` 同时核对两者。
+
+</details>
 
 完整运行包 SHA-256
 
@@ -68,10 +84,10 @@ ref=/data/reference/GRCh38
 
 ## 源码复核（可选）
 
-日常运行无需克隆。开发和复现可单独拉取 0.9.0 源码，复用已安装包中的 Python、Manta 和注释资源。以下命令在安装目录的上一级执行，先将[源码验证脚本](https://raw.githubusercontent.com/xlilab/PathoSV/main/verify-source-0.9.0.sh)放入该目录。离线环境可先在联网端下载[固定提交的源码 ZIP](https://github.com/xlilab/PathoSV/archive/7aef3c483715ae36527711deb143720a2b405764.zip)，解压为 PathoSV-source，省略第一条命令。
+日常运行无需克隆。开发和复现可单独拉取 0.9.0 源码，复用已安装包中的 Python、Manta 和注释资源。以下命令在安装目录的上一级执行，先将[源码验证脚本](https://github.com/xlilab/PathoSV/releases/download/v0.9.0/verify-source-0.9.0.sh)放入该目录。离线环境可先在联网端下载[固定提交的源码 ZIP](https://github.com/xlilab/PathoSV/archive/7aef3c483715ae36527711deb143720a2b405764.zip)，解压为 PathoSV-source，省略第一条命令。按标签克隆时，Git 提示 detached HEAD 属正常现象。
 
 ```bash
-git clone --depth 1 --single-branch --branch release-0.9.0 https://github.com/xlilab/PathoSV.git PathoSV-source
+git clone --depth 1 --single-branch --branch v0.9.0 https://github.com/xlilab/PathoSV.git PathoSV-source
 bash verify-source-0.9.0.sh PathoSV-source PathoSV-0.9.0-linux-x86_64
 ```
 

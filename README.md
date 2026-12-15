@@ -6,10 +6,10 @@
 
 **Linux x86-64 · GRCh38 · Paired FASTQ or coordinate-sorted BAM · Research use only**
 
-[中文安装与验收](INSTALL.md) · [Source snapshot](https://github.com/xlilab/PathoSV/tree/7aef3c483715ae36527711deb143720a2b405764) · [Release notes](https://github.com/xlilab/PathoSV/blob/7aef3c483715ae36527711deb143720a2b405764/RELEASE_NOTES.md) · [Citation](#how-to-cite)
+**[v0.9.0 release](https://github.com/xlilab/PathoSV/releases/tag/v0.9.0)** · [中文安装与验收](INSTALL.md) · [Source snapshot](https://github.com/xlilab/PathoSV/tree/7aef3c483715ae36527711deb143720a2b405764) · [Release notes](https://github.com/xlilab/PathoSV/blob/7aef3c483715ae36527711deb143720a2b405764/RELEASE_NOTES.md) · [Citation](#how-to-cite)
 
 1. **Get the offline bundle.** Request `PathoSV-0.9.0-linux-x86_64.tar.gz` (352,750,432 bytes) from the [Xin Li Lab](mailto:lixin@sinh.ac.cn?subject=PathoSV%200.9.0%20research%20bundle) or your institutional coordinator. No sample data are required. GitHub source archives and a default clone do not contain the runtime and reference data.
-2. **Run the installer beside the bundle.** Download [install-0.9.0.sh](https://raw.githubusercontent.com/xlilab/PathoSV/main/install-0.9.0.sh) on a connected device and transfer both files to the analysis host. The installer works offline without sudo, Conda or system Python.
+2. **Run the installer beside the bundle.** Download [install-0.9.0.sh](https://github.com/xlilab/PathoSV/releases/download/v0.9.0/install-0.9.0.sh) on a connected device and transfer both files to the analysis host. The installer works offline without sudo, Conda or system Python.
 
 ```bash
 bash install-0.9.0.sh
