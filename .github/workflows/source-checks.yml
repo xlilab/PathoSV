@@ -1,0 +1,38 @@
+name: Lightweight source checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Syntax and resource-independent regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 --version
+          python3 -c 'import sys; assert sys.version_info >= (3, 11)'
+          python3 -m compileall -q pathosv.py src tools test deploy
+          bash -n install-0.9.0.sh verify-source-0.9.0.sh
+          export PYTHONPATH="$PWD:$PWD/test"
+          python3 -m unittest -v \
+            test_sv_depth.LocalDepthTests.test_low_flanks_and_variable_event_depth_are_flagged \
+            test_sv_depth.LocalDepthTests.test_opposite_types_require_reciprocal_overlap \
+            test_clinical_triage.PairedDepth18 \
+            test_clinical_triage.Calibration19 \
+            test_clinical_triage.CoreReviewTests.test_grch38_par_edges \
+            test_clinical_triage.CoreReviewTests.test_coding_half_open \
+            test_clinical_triage.CoreReviewTests.test_review_not_promoted \
+            test_clinical_triage.CoreReviewTests.test_missing_af_and_gc \
+            test_clinical_triage.CoreReviewTests.test_support \
+            test_clinical_triage.CoreReviewTests.test_group_edges

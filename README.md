@@ -57,6 +57,8 @@ For a matched BAM, use `--bam S02.bam` instead of `--reads`, and choose a new ou
 
 First verify `status=complete` in run.json. The installed synthetic report is available under `PathoSV-offline-test/from_fastq/PathoSV_clinical_review.html`. A completed run or empty candidate table is not a clinical diagnosis or exclusion.
 
+[View a synthetic result example](examples/synthetic-report/README.md) — a compact, field-level preview of an actual v0.9.0 acceptance run, without patient data.
+
 ## Documentation and reproducibility
 
 | Goal | Entry |
@@ -66,6 +68,7 @@ First verify `status=complete` in run.json. The installed synthetic report is av
 | Source environment and resources | [SOURCE_SETUP.md](SOURCE_SETUP.md), [verify the exact release](INSTALL.md#source) |
 | Method, validation and limitations | [Validation and interpretation](docs/validation.md), [frozen technical reference](https://github.com/xlilab/PathoSV/blob/v0.9.0/README.md) |
 | Original published workflow and data | [Paper reproducibility](docs/paper-workflow.md) |
+| Lightweight source checks | [GitHub Actions](https://github.com/xlilab/PathoSV/actions/workflows/source-checks.yml) (not full release acceptance) |
 | Changes and third-party credits | [CHANGELOG.md](CHANGELOG.md), [NOTICE.md](NOTICE.md) |
 
 The source checkout contains the unified CLI, scientific modules, deployment helpers, tests and resource manifests. The current work tree omits large historical research data and runtime resources. For a reproducible software run, use the frozen tag, not an arbitrary main commit.

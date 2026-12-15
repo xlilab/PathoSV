@@ -16,3 +16,9 @@ The release acceptance includes 60 automated tests and comparison of 26 result t
 - Do not use the regional synthetic test reference for real samples.
 
 Use the [frozen technical documentation](https://github.com/xlilab/PathoSV/blob/v0.9.0/README.md) for detailed output fields and evidence modes. The original paper calling workflow is distinct from the automated release profile.
+
+## Continuous source checks
+
+The lightweight CI checks Python and Bash syntax and runs 18 resource-independent regression tests (read-depth QC, paired-depth evidence, calibration, ploidy boundaries, coding overlap and conservative review routing). It uses no patient data, reference downloads, packed runtime or annotation database. It does not replace the full 60-test and synthetic FASTQ/BAM release acceptance.
+
+[Actual synthetic output preview](../examples/synthetic-report/README.md).
