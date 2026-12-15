@@ -1,0 +1,51 @@
+name: Publish PathoSV 0.9.0 source and installation helpers
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-pathosv-090.yml']
+permissions: {}
+jobs:
+  publish:
+    # One release only. Later pushes and forks cannot trigger this job.
+    if: github.repository == 'xlilab/PathoSV' && github.event.before == '7af6b88da45c72dc6e4feb1f27d47b9058a9f434'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Verify pinned scripts and publish the source tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: xlilab/PathoSV
+        run: |
+          set -euo pipefail
+          source_sha=7aef3c483715ae36527711deb143720a2b405764
+          helpers_sha=7af6b88da45c72dc6e4feb1f27d47b9058a9f434
+          test "$(gh api "repos/$GH_REPO/commits/release-0.9.0" --jq .sha)" = "$source_sha"
+          if gh release view v0.9.0 >/dev/null 2>&1; then exit 0; fi
+          tags=$(gh api "repos/$GH_REPO/git/matching-refs/tags/v0.9.0" --jq 'length')
+          test "$tags" = 0
+          for file in install-0.9.0.sh verify-source-0.9.0.sh; do
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/contents/$file?ref=$helpers_sha" > "$file"
+          done
+          cat > installers.sha256 <<'HASH'
+          a9e1fe40241e647358a3a8f04d55064476a109322406903ab1da83c6ae042ae9  install-0.9.0.sh
+          a61191bbc33dd3788c8595b9deb7fd1f4c7898d90b9d51e5879835e0e4af1d58  verify-source-0.9.0.sh
+          HASH
+          sha256sum -c installers.sha256
+          printf '%s  %s\n' fa0b36f97f5bd87070e8ed529f14b0a44f70a5f55e455a92af7ec0fdd0c0df3f PathoSV-0.9.0-linux-x86_64.tar.gz > PathoSV-0.9.0-linux-x86_64.tar.gz.sha256
+          cat > notes.md <<'NOTES'
+          PathoSV 0.9.0 for research use · Linux x86-64 · GRCh38
+          
+          **The assets here are the installer, verification helper and checksums.** The GitHub source archives do not contain the complete runtime or the reference databases. Request the 352,750,432-byte `PathoSV-0.9.0-linux-x86_64.tar.gz` from the Xin Li Lab (lixin@sinh.ac.cn) or your institutional coordinator. Do not send any sample data.
+          
+          1. Put `install-0.9.0.sh` next to the Linux archive in a writable local directory.
+          2. Run `bash install-0.9.0.sh` as an ordinary user. The script checks the pinned digest and runs the offline tests. It never installs system packages.
+          3. Look for `PASS PathoSV 0.9.0 installed`. Use a matching full reference for real analyses.
+          
+          **中文说明**　请先获取完整离线运行包。将安装脚本和压缩包放到同一目录，在 Linux x86-64 机器执行上述命令。[安装、参考准备与源码验收](https://github.com/xlilab/PathoSV/blob/7af6b88da45c72dc6e4feb1f27d47b9058a9f434/INSTALL.md)
+          
+          Source tag points to the frozen 0.9.0 commit. The two helper scripts come from [the installation update](https://github.com/xlilab/PathoSV/commit/7af6b88da45c72dc6e4feb1f27d47b9058a9f434). Neither the calling algorithm nor the offline bundle changed. This research software lacks independent clinical validation.
+          NOTES
+          gh release create v0.9.0 --target "$source_sha" --title 'PathoSV 0.9.0 · Research source and offline installer' --notes-file notes.md install-0.9.0.sh verify-source-0.9.0.sh installers.sha256 PathoSV-0.9.0-linux-x86_64.tar.gz.sha256
