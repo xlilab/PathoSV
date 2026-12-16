@@ -16,7 +16,7 @@ The PathoSV code and citation are linked at https://github.com/xlilab/PathoSV an
 ## Reference resources
 
 - 1000 Genomes Project Consortium, Nature 526, 68–74 (2015), doi:10.1038/nature15393. Public 1KG sequences and alignments were used to derive aggregate Manta recurrence counts. See https://www.internationalgenome.org/data/ and https://www.internationalgenome.org/IGSR_disclaimer/ .
-- PathoSV published research annotations, including GENCODE v26, GTEx tissue expression, the combined AF reference, MoDs and ClinVar 2024-10-27. See the original article and https://github.com/xlilab/PathoSV/tree/main/ref_dir for provenance. The new recurrence index has no GTEx sample data.
+- PathoSV published research annotations, including GENCODE v26, GTEx tissue expression, the combined AF reference, MoDs and ClinVar 2024-10-27. See the original article and https://github.com/xlilab/PathoSV/tree/paper-2026/ref_dir for provenance. The new recurrence index has no GTEx sample data.
 - Genome in a Bottle genome stratifications v3.3, GRCh38, https://github.com/genome-in-a-bottle/genome-stratifications . Pinned source files and checksums are in giab33.json. Reference gaps derive from the UCSC hg38 gap track.
 - BWA https://github.com/lh3/bwa and samtools https://www.htslib.org/ . See linux-release.lock for package builds. Third-party software and reference data remain subject to their respective terms. The repository license covers PathoSV code.
 

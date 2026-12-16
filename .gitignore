@@ -18,7 +18,6 @@ __pycache__/
 /ref_dir/constraint_z_genome_1kb.qc.download.txt.gz
 /ref_dir/gencode.v26.annotation_exon_info_with_mane.txt.gz
 /ref_dir/gene_gencodev26_OMIM_GO_info.txt.gz
-/src/background_signal.py
 /src/coding26.tsv.gz
 /src/gaps38.bed
 /src/giab33.bin

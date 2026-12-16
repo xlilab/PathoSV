@@ -22,6 +22,7 @@ jobs:
           set -euo pipefail
           python3 --version
           python3 -c 'import sys; assert sys.version_info >= (3, 11)'
+          sha256sum --strict -c CODE.sha256
           python3 -m compileall -q pathosv.py src tools test deploy
           bash -n install-0.10.0.sh
           bash -n verify-source-0.10.0.sh

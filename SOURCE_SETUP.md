@@ -2,6 +2,8 @@
 
 The public branch provides the application source and pins the required resource snapshot by SHA-256. Obtain the Linux offline bundle from the [v0.10.0 release](https://github.com/xlilab/PathoSV/releases/tag/v0.10.0). For the tested offline procedure start with START_HERE.md in the extracted **Linux bundle**. A GitHub source ZIP excludes data tables, aggregate databases, clinical knowledge, the runtime and the synthetic reads. Use the supplied checksum before extracting the separate Linux bundle.
 
+For the original 0.10.0 verification script use the [dedicated source archive](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/PathoSV-0.10.0-source.tar.gz) and [verification instructions](INSTALL.md#source). The automatic tag checkout omits a pinned review-flags file. The current branch includes that file.
+
 ## Check the source
 
 Use Linux x86-64 with Python 3.11, NumPy, pandas, samtools and BWA. The exact Python 3 tool builds are listed in linux-release.lock. For full calling, install Manta 1.6.0 with its original directory layout and a Python 2.7 interpreter for that caller on PATH. The Python 3 environment and legacy runtime must remain separate. Use only locally trusted data. No cloud upload is required.

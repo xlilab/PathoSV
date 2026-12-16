@@ -1,0 +1,57 @@
+name: Verify offline release
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/offline-release.yml'
+      - 'RELEASE'
+      - 'install-*.sh'
+      - 'verify-source-*.sh'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify published files and both installation paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(cat RELEASE)
+          [[ "$version" == "0.10.0" ]] || { echo "Update the release pins for $version"; exit 1; }
+          base="https://github.com/xlilab/PathoSV/releases/download/v$version"
+          mkdir "$RUNNER_TEMP/acceptance"
+          cd "$RUNNER_TEMP/acceptance"
+          cat > release.sha256 <<'EOF'
+          655671fe14fa7770d490a17f71d1177a2ca5610b0233edfa953dd3e2bb443772  CHECKS.sha256
+          450b71d841a5f4021ecd2b52fcc8856b424780bc01fe24fd62c8904446f96d5f  install-0.10.0.sh
+          9a7d594ed8c3e6d6b545a76862ef816b1d5e041f11ca4f9cd465d895aca88c40  INSTALL.md
+          6c4c79a2f9647b3f91b8243400d34de6e552e544df261a35b366800ea218ea58  installers.sha256
+          c3b776033e4df6a3eb23edb41b69fbd214758f6ca464142874248ad65e596f32  PathoSV-0.10.0-deployment-guide.md
+          9828f3c61dab7eac8cc71c0782bd350277fb35950601a051922968e42c3065ba  PathoSV-0.10.0-linux-x86_64.tar.gz
+          ae4f8decfe2f59c65c436644aa41ddbde08f09890bd63dbb75aec3596f3817d9  PathoSV-0.10.0-linux-x86_64.tar.gz.sha256
+          c5f01ea8ce75dfd7092b2b0188c40f050355a566a9b68daa1132acd9d8d7b773  PathoSV-0.10.0-source.tar.gz
+          5bf0455e977b9bcd00824e12fc0bd7710d6db33c6fac428a397262898c02de83  PathoSV-0.10.0-source.tar.gz.sha256
+          fa1fcc525f38804c3f466a111fa24a5b6904530a38a5adad9cbd7559e15e4a5e  RELEASE_NOTES.md
+          6126bfea4bf214e15b226ad71ae63c7e4b3348a731251b9069ba99404735fbd3  REVERSE.md
+          c18a1fc042277eed09f63f9cf5986f4ecac39252192c635be6576a5ed78334a4  REVISION
+          73463a57d0761e6cc9c1ae3a8effaba32d8c8b2c8db6ee6c4d5eba1f10c4f7ac  SOURCE.sha256
+          d9c302964e07f0d192b9fa1f22b89f759d12b4c8fbf615e591c38bc41101e93a  START_HERE.md
+          b8493360dcd2860f95786a7f1f7074fc83e333c3555badbaa0db611a29446d1d  verify-source-0.10.0.sh
+          EOF
+          while read -r digest name; do
+            curl --fail --silent --show-error --location --retry 3 --proto '=https' "$base/$name" -o "$name"
+          done < release.sha256
+          sha256sum --strict -c release.sha256
+          sha256sum --strict -c CHECKS.sha256 installers.sha256 *.tar.gz.sha256
+          tar -xzf "PathoSV-$version-source.tar.gz"
+          bash "install-$version.sh"
+          runtime="PathoSV-$version-linux-x86_64"
+          (cd "$runtime" && sha256sum --strict -c ../SOURCE.sha256)
+          bash "verify-source-$version.sh" PathoSV-source "$runtime"
+          bash "verify-source-$version.sh" "$GITHUB_WORKSPACE" "$runtime" current-source-test

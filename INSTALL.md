@@ -5,9 +5,11 @@ Linux x86-64 · GRCh38 · 单样本胚系短读长全基因组测序 · 科研�
 
 
 若没有组织或疾病信息，可省略 --tissue 和 --clinical-context。见 [探索排序及复核规则](REVERSE.md)。随附完整离线包时，直接使用本地文件。
+
 | 你的目标 | 准备材料 | 操作 |
 |---|---|---|
 | 首次安装 | 完整运行包和安装脚本 | [一条命令安装](#install) |
+| 仅传一个文件 | 完整运行包 | [包内自检](#single) |
 | 已安装 0.10.0 | 现有安装目录 | [检查环境和参考](#reference) |
 | 复现和开发 | 冻结源码和已验收的运行包 | [验证源码](#source) |
 
@@ -61,7 +63,25 @@ curl -fL --retry 3 -O "$base/install-0.10.0.sh" &&
 9828f3c61dab7eac8cc71c0782bd350277fb35950601a051922968e42c3065ba
 ```
 
-只有运行包和同名 .sha256 文件时，也可直接按[包内原始步骤](https://github.com/xlilab/PathoSV/blob/v0.10.0/START_HERE.md)部署。两种入口都使用同一套程序。任选一种即可。
+<a id="single"></a>
+
+## 仅下载完整运行包
+
+只传一个文件时，选择 [PathoSV-0.10.0-linux-x86_64.tar.gz](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/PathoSV-0.10.0-linux-x86_64.tar.gz)。运行环境、注释、表达矩阵和合成测试均在包内。请在全新目录执行，校验失败或目标已存在时停止。真实样本另备匹配的 GRCh38 参考。
+
+```bash
+(
+  set -eu
+  echo '9828f3c61dab7eac8cc71c0782bd350277fb35950601a051922968e42c3065ba  PathoSV-0.10.0-linux-x86_64.tar.gz' | sha256sum -c -
+  test ! -e PathoSV-0.10.0-linux-x86_64
+  test ! -L PathoSV-0.10.0-linux-x86_64
+  tar --no-same-owner -xzf PathoSV-0.10.0-linux-x86_64.tar.gz
+  cd PathoSV-0.10.0-linux-x86_64
+  env -i PATH=/usr/bin:/bin LANG=C ./bin/self-test
+)
+```
+
+自检退出码应为 0。查看 `PathoSV-offline-test/auto_fastq/PathoSV_clinical_review.html` 可核对无组织输入的科研探索结果。此路径直接运行包内自检，无需再次运行外部安装脚本。
 
 <a id="reference"></a>
 
@@ -89,20 +109,29 @@ ref=/data/reference/GRCh38
 - 没有索引时，在独立可写目录中放置 FASTA，去掉第一条命令的 `--reuse-indices`。请勿重建或覆盖共享索引。
 - 已有匹配的 reference.json 时，直接运行第二条命令。切勿仅凭文件名推断参考一致。
 
-确认参考后，按[0.10.0 示例](https://github.com/xlilab/PathoSV/blob/v0.10.0/docs/linux-usage.md#run-from-fastq-or-bam)选择 FASTQ 或 BAM。每次运行指定新的结果目录。先检查 run.json 的 status 是否为 complete。
+确认参考后，按[0.10.0 示例](docs/linux-usage.md#run-from-fastq-or-bam)选择 FASTQ 或 BAM。每次运行指定新的结果目录。先检查 run.json 的 status 是否为 complete。
 
 <a id="source"></a>
 
 ## 源码复核（可选）
 
-日常运行无需克隆。开发和复现可单独拉取 0.10.0 源码，复用已安装包中的 Python、Manta 和注释资源。以下命令在安装目录的上一级执行，先将[源码验证脚本](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/verify-source-0.10.0.sh)放入该目录。离线环境可先在联网端下载[固定提交的源码 ZIP](https://github.com/xlilab/PathoSV/archive/refs/tags/v0.10.0.zip)，解压为 PathoSV-source，省略第一条命令。按标签克隆时，Git 提示 detached HEAD 属正常现象。
+日常分析只需上面的运行包。复现源码时，请使用 Release 单独提供的 [PathoSV-0.10.0-source.tar.gz](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/PathoSV-0.10.0-source.tar.gz) 和 [verify-source-0.10.0.sh](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/verify-source-0.10.0.sh)。将两者放在已安装目录的上一级，执行以下命令。
 
 ```bash
-git clone --depth 1 --single-branch --branch v0.10.0 https://github.com/xlilab/PathoSV.git PathoSV-source
-bash verify-source-0.10.0.sh PathoSV-source PathoSV-0.10.0-linux-x86_64
+(
+  set -eu
+  echo 'c5f01ea8ce75dfd7092b2b0188c40f050355a566a9b68daa1132acd9d8d7b773  PathoSV-0.10.0-source.tar.gz' | sha256sum -c -
+  echo 'b8493360dcd2860f95786a7f1f7074fc83e333c3555badbaa0db611a29446d1d  verify-source-0.10.0.sh' | sha256sum -c -
+  test ! -e PathoSV-source
+  test ! -L PathoSV-source
+  tar --no-same-owner -xzf PathoSV-0.10.0-source.tar.gz
+  bash verify-source-0.10.0.sh PathoSV-source PathoSV-0.10.0-linux-x86_64
+)
 ```
 
-脚本检查版本并在新工作目录内导入 18 项资源，执行源码测试和合成 FASTQ/BAM 验收。完成时显示 `PASS PathoSV 0.10.0 source verification`。默认输出为 PathoSV-source-test，可用第三个参数指定新目录。无需修改源码树或另装两套 Python。自行配置环境的开发者可参考 [SOURCE_SETUP.md](https://github.com/xlilab/PathoSV/blob/v0.10.0/SOURCE_SETUP.md)。
+**版本提示**　GitHub 自动生成的 v0.10.0 Source code ZIP、tar.gz 及该标签的克隆缺少 `src/background_signal.py`。旧脚本在导入资源前先检查该文件，因此直接使用这三种来源会报错。完整运行包和上述专用源码包均包含此文件。历史标签保持原样。
+
+脚本检查版本并在新工作目录内导入 18 项资源，执行源码测试和合成 FASTQ/BAM 验收。完成时显示 `PASS PathoSV 0.10.0 source verification`。默认输出为 PathoSV-source-test，可用第三个参数指定新目录。无需修改源码树或另装两套 Python。自行配置环境的开发者可参考 [SOURCE_SETUP.md](SOURCE_SETUP.md)。
 
 ## 常见问题
 

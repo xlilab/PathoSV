@@ -1,11 +1,18 @@
 # Changelog
 
+## 0.10.0 — tissue and disease exploration (2026-12-16)
+
+- Added optional tissue selection, reference expression ranking across 55 sources and up to three research leads. See [methods and limits](REVERSE.md).
+- Added aggregate frequency checks, retrocopy review and safeguards for imprecise calls. Research ranking leaves clinical tiers unchanged.
+- [Full offline bundle](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/PathoSV-0.10.0-linux-x86_64.tar.gz) · [Installation and source verification](INSTALL.md)
+- Post-release repository maintenance restored the pinned background flags file to the source checkout and added manifest checks. The frozen tag and runtime are unchanged.
+
 ## 0.9.1 — interactive review reports (2026-12-15)
 
 - Added printable summaries for single, multiple and empty candidate sets, with full original evidence retained.
 - Added transcript tracks and 55-tissue TDR comparisons for eligible deletions.
 - Updated the installer and source checks for the pinned 0.9.1 runtime. Analysis modules, resources and candidate routing are unchanged.
-- [Release notes](RELEASE_NOTES.md) · [Validation](docs/validation.md)
+- [Release notes](https://github.com/xlilab/PathoSV/releases/tag/v0.9.1) · [Validation](https://github.com/xlilab/PathoSV/blob/v0.9.1/docs/validation.md)
 
 ## 0.9.0 — research distribution (2026-12-14; GitHub release published 2026-12-15)
 

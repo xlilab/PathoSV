@@ -4,7 +4,7 @@
 Omit --tissue to explore expression across 55 reference tissues. Read REVERSE.md for thresholds and limits.
 **Research distribution · Linux x86-64 · GRCh38 · 16 December 2026**
 
-[中文部署与验收](START_HERE.md) · [Citation](CITATION.cff) · [Data and software credits](NOTICE.md)
+[中文部署与验收](../INSTALL.md) · [Citation](../CITATION.cff) · [Data and software credits](../NOTICE.md)
 
 For research use only. Independent clinical performance has not been established. An empty table does not rule out disease.
 

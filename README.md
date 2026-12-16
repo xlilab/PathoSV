@@ -8,28 +8,29 @@ Xin Li Lab · Shanghai Institute of Nutrition and Health, Chinese Academy of Sci
 [![License](https://img.shields.io/badge/code-GPL--3.0-blue)](LICENSE)
 [![Article](https://img.shields.io/badge/article-Genome%20Medicine%202026-blue)](https://doi.org/10.1186/s13073-026-01653-7)
 
-PathoSV estimates the fraction of a gene's tissue-specific transcript output disrupted by a structural variant (SV), using the **Transcript Disruption Ratio (TDR)**. It combines technical evidence, population frequency and recurrence, transcript expression, dosage sensitivity (MoDs), and disease-related evidence to prioritize research candidates for review.
+## Download PathoSV 0.10.0 · 完整离线包
 
-<img width="1100" alt="PathoSV scientific mechanism: the same structural variant can disrupt different fractions of transcript output across tissues" src="docs/assets/pathosv-mechanism.svg" />
+**[Download the full Linux x86-64 bundle · 348.7 MiB](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/PathoSV-0.10.0-linux-x86_64.tar.gz)**  ·  **[Installer](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/install-0.10.0.sh)**  ·  [SHA-256](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/PathoSV-0.10.0-linux-x86_64.tar.gz.sha256)  ·  [中文安装与验收](INSTALL.md)
 
-*Mechanism and release-workflow schematic. Expression fractions are illustrative, not measured data or pathogenicity probabilities. The original published multi-caller workflow is preserved in [paper-2026](https://github.com/xlilab/PathoSV/tree/paper-2026).*
+The bundle includes the runtime, SV caller, pinned annotations, expression data and synthetic tests. Real samples require your own matching GRCh38 reference. For single-sample germline short-read WGS research only.
 
-## Quick start
-
-Linux x86-64 · GRCh38 · single-sample paired-end short-read WGS FASTQ or coordinate-sorted BAM · research use only.
-
-1. Download the [complete Linux runtime (348.7 MiB)](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/PathoSV-0.10.0-linux-x86_64.tar.gz) and [installer](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/install-0.10.0.sh).
-2. Place both in the same writable local directory on the Linux host. Install as an ordinary user:
+下载上方完整运行包和安装脚本，放在同一个新目录，在 Linux x86-64 上执行下方命令。安装和合成测试无需联网。GitHub 的绿色 **Code → Download ZIP** 和 **Source code** 仅提供源码。
 
 ```bash
 bash install-0.10.0.sh
 ```
 
-3. Look for `PASS PathoSV 0.10.0 installed`. The installer verifies the pinned bundle digest, runs the synthetic FASTQ/BAM acceptance tests and checks the installed runtime. No sudo, Conda or system Python is needed.
+The installer checks the archive digest, initializes a new directory and tests paired FASTQ and BAM input. Look for `PASS PathoSV 0.10.0 installed`. No sudo, Conda or system Python is required.
 
-[中文安装、命令行下载、参考准备与源码复核](INSTALL.md) · [Release assets and notes](https://github.com/xlilab/PathoSV/releases/tag/v0.10.0)
+[Single-archive installation](INSTALL.md#single) · [All release assets](https://github.com/xlilab/PathoSV/releases/tag/v0.10.0) · [Source verification](INSTALL.md#source)
 
-Source archives and Git clones do not include the runtime or annotation resources. Routine analysis uses the same offline bundle whether downloaded via GitHub or supplied by a collaborating institution. Do not run unverified remote scripts through a shell pipe.
+## How PathoSV works
+
+PathoSV estimates the fraction of a gene's tissue-specific transcript output disrupted by a structural variant (SV), using the **Transcript Disruption Ratio (TDR)**. It combines technical evidence, population frequency and recurrence, transcript expression, dosage sensitivity (MoDs), and disease-related evidence to prioritize research candidates for review.
+
+<img width="1100" alt="PathoSV scientific mechanism: the same structural variant can disrupt different fractions of transcript output across tissues" src="docs/assets/pathosv-mechanism.svg" />
+
+*Mechanism and release-workflow schematic. Expression fractions are illustrative, not measured data or pathogenicity probabilities. The original published multi-caller workflow is preserved in [paper-2026](https://github.com/xlilab/PathoSV/tree/paper-2026).*
 
 ## Analyze a sample
 
@@ -45,7 +46,7 @@ cd PathoSV-0.10.0-linux-x86_64
   --reference /institution/ref/reference.json --tissue Retina --output /results/S01
 ```
 
-For a matched BAM, use `--bam S02.bam` instead of `--reads`, and choose a new output directory. See the [frozen 0.10.0 usage reference](https://github.com/xlilab/PathoSV/blob/v0.10.0/docs/linux-usage.md#run-from-fastq-or-bam).
+For a matched BAM, use `--bam S02.bam` instead of `--reads`, and choose a new output directory. See the [0.10.0 usage reference](docs/linux-usage.md#run-from-fastq-or-bam).
 
 ### Results
 
@@ -55,13 +56,15 @@ Open **PathoSV_clinical_review.html** locally to inspect each candidate, switch 
 |---|---|
 | `PathoSV_clinical_review.html` | Patient-context research review |
 | `PathoSV_report.html` | Technical evidence and research review |
-| `candidate_svs.tsv` | Event-level candidates with evidence |
-| `candidate_sv_genes.tsv` | SV–gene pairs and tissue dosage effects |
+| `research_top3.tsv` | Up to three research leads with or without a specified tissue |
+| `research_screen.tsv` | Frequency, breakpoint and retrocopy review |
+| `candidate_svs.tsv` | Tissue-specific events (header only in AUTO) |
+| `candidate_sv_genes.tsv` | SV–gene pairs and tissue dosage effects (header only in AUTO) |
 | `run.json` | Completion, versions, resource provenance and QC |
 
 First verify `status=complete` in run.json. The installed synthetic report is available under `PathoSV-offline-test/from_fastq/PathoSV_clinical_review.html`. A completed run or empty candidate table is not a clinical diagnosis or exclusion.
 
-[View a synthetic result example](examples/synthetic-report/README.md) — a compact, field-level preview of an actual synthetic acceptance run, without patient data.
+[View the historical v0.9.0 synthetic example](examples/synthetic-report/README.md) — a compact, field-level preview of an actual synthetic acceptance run, without patient data.
 
 ## Documentation and reproducibility
 
@@ -70,12 +73,13 @@ First verify `status=complete` in run.json. The installed synthetic report is av
 | Install and troubleshoot | [INSTALL.md](INSTALL.md) |
 | Frozen release and checksums | [v0.10.0](https://github.com/xlilab/PathoSV/releases/tag/v0.10.0) |
 | Source environment and resources | [SOURCE_SETUP.md](SOURCE_SETUP.md), [verify the exact release](INSTALL.md#source) |
-| Method, validation and limitations | [Validation and interpretation](docs/validation.md), [frozen technical reference](https://github.com/xlilab/PathoSV/blob/v0.10.0/docs/linux-usage.md) |
+| Method, validation and limitations | [Validation and interpretation](docs/validation.md), [technical reference](docs/linux-usage.md) |
 | Original published workflow and data | [Paper reproducibility](docs/paper-workflow.md) |
+| Full download and installation tests | [Offline release verification](https://github.com/xlilab/PathoSV/actions/workflows/offline-release.yml) |
 | Lightweight source checks | [GitHub Actions](https://github.com/xlilab/PathoSV/actions/workflows/source-checks.yml) (not full release acceptance) |
 | Changes and third-party credits | [CHANGELOG.md](CHANGELOG.md), [NOTICE.md](NOTICE.md) |
 
-The source checkout contains the unified CLI, scientific modules, deployment helpers, tests and resource manifests. The current work tree omits large historical research data and runtime resources. For a reproducible software run, use the frozen tag, not an arbitrary main commit.
+The source checkout contains the unified CLI, scientific modules, deployment helpers, tests and resource manifests. The current work tree omits large historical research data and runtime resources. For 0.10.0 source verification, use the [maintainer-supplied archive](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/PathoSV-0.10.0-source.tar.gz). GitHub’s automatic v0.10.0 source archives omit `src/background_signal.py`, which the frozen verifier checks before staging resources.
 
 ## Citation and support
 
