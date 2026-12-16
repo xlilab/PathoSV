@@ -4,7 +4,7 @@
 
 Xin Li Lab · Shanghai Institute of Nutrition and Health, Chinese Academy of Sciences
 
-[![Release](https://img.shields.io/badge/release-v0.9.1-blue)](https://github.com/xlilab/PathoSV/releases/tag/v0.9.1)
+[![Release](https://img.shields.io/badge/release-v0.10.0-blue)](https://github.com/xlilab/PathoSV/releases/tag/v0.10.0)
 [![License](https://img.shields.io/badge/code-GPL--3.0-blue)](LICENSE)
 [![Article](https://img.shields.io/badge/article-Genome%20Medicine%202026-blue)](https://doi.org/10.1186/s13073-026-01653-7)
 
@@ -18,32 +18,34 @@ PathoSV estimates the fraction of a gene's tissue-specific transcript output dis
 
 Linux x86-64 · GRCh38 · single-sample paired-end short-read WGS FASTQ or coordinate-sorted BAM · research use only.
 
-1. Download the [complete Linux runtime (338.1 MiB)](https://github.com/xlilab/PathoSV/releases/download/v0.9.1/PathoSV-0.9.1-linux-x86_64.tar.gz) and [installer](https://github.com/xlilab/PathoSV/releases/download/v0.9.1/install-0.9.1.sh).
+1. Download the [complete Linux runtime (348.7 MiB)](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/PathoSV-0.10.0-linux-x86_64.tar.gz) and [installer](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/install-0.10.0.sh).
 2. Place both in the same writable local directory on the Linux host. Install as an ordinary user:
 
 ```bash
-bash install-0.9.1.sh
+bash install-0.10.0.sh
 ```
 
-3. Look for `PASS PathoSV 0.9.1 installed`. The installer verifies the pinned bundle digest, runs the synthetic FASTQ/BAM acceptance tests and checks the installed runtime. No sudo, Conda or system Python is needed.
+3. Look for `PASS PathoSV 0.10.0 installed`. The installer verifies the pinned bundle digest, runs the synthetic FASTQ/BAM acceptance tests and checks the installed runtime. No sudo, Conda or system Python is needed.
 
-[中文安装、命令行下载、参考准备与源码复核](INSTALL.md) · [Release assets and notes](https://github.com/xlilab/PathoSV/releases/tag/v0.9.1)
+[中文安装、命令行下载、参考准备与源码复核](INSTALL.md) · [Release assets and notes](https://github.com/xlilab/PathoSV/releases/tag/v0.10.0)
 
 Source archives and Git clones do not include the runtime or annotation resources. Routine analysis uses the same offline bundle whether downloaded via GitHub or supplied by a collaborating institution. Do not run unverified remote scripts through a shell pipe.
 
 ## Analyze a sample
 
+Omit `--tissue` to scan 55 reference sources. [Research shortlist](REVERSE.md) covers frequency, retrocopy and breakpoint checks. Read `research_screen.tsv` alongside `research_top3.tsv`. Clinical interpretation requires separate evidence.
+
 Use the matching full chr-prefixed GRCh38 FASTA and indexes. Prepare a reference manifest and verify it before analysis. See [reference preparation](INSTALL.md#reference) for the exact procedure.
 
 ```bash
-cd PathoSV-0.9.1-linux-x86_64
+cd PathoSV-0.10.0-linux-x86_64
 ./bin/pathosv doctor --reference /institution/ref/reference.json
 ./bin/pathosv tissues
 ./bin/pathosv run --reads S01_R1.fastq.gz S01_R2.fastq.gz --sample S01 \
   --reference /institution/ref/reference.json --tissue Retina --output /results/S01
 ```
 
-For a matched BAM, use `--bam S02.bam` instead of `--reads`, and choose a new output directory. See the [frozen 0.9.1 usage reference](https://github.com/xlilab/PathoSV/blob/v0.9.1/docs/linux-usage.md#run-from-fastq-or-bam).
+For a matched BAM, use `--bam S02.bam` instead of `--reads`, and choose a new output directory. See the [frozen 0.10.0 usage reference](https://github.com/xlilab/PathoSV/blob/v0.10.0/docs/linux-usage.md#run-from-fastq-or-bam).
 
 ### Results
 
@@ -59,16 +61,16 @@ Open **PathoSV_clinical_review.html** locally to inspect each candidate, switch 
 
 First verify `status=complete` in run.json. The installed synthetic report is available under `PathoSV-offline-test/from_fastq/PathoSV_clinical_review.html`. A completed run or empty candidate table is not a clinical diagnosis or exclusion.
 
-[View a synthetic result example](examples/synthetic-report/README.md) — a compact, field-level preview of an actual v0.9.0 acceptance run, without patient data.
+[View a synthetic result example](examples/synthetic-report/README.md) — a compact, field-level preview of an actual synthetic acceptance run, without patient data.
 
 ## Documentation and reproducibility
 
 | Goal | Entry |
 |---|---|
 | Install and troubleshoot | [INSTALL.md](INSTALL.md) |
-| Frozen release and checksums | [v0.9.1](https://github.com/xlilab/PathoSV/releases/tag/v0.9.1) |
+| Frozen release and checksums | [v0.10.0](https://github.com/xlilab/PathoSV/releases/tag/v0.10.0) |
 | Source environment and resources | [SOURCE_SETUP.md](SOURCE_SETUP.md), [verify the exact release](INSTALL.md#source) |
-| Method, validation and limitations | [Validation and interpretation](docs/validation.md), [frozen technical reference](https://github.com/xlilab/PathoSV/blob/v0.9.1/docs/linux-usage.md) |
+| Method, validation and limitations | [Validation and interpretation](docs/validation.md), [frozen technical reference](https://github.com/xlilab/PathoSV/blob/v0.10.0/docs/linux-usage.md) |
 | Original published workflow and data | [Paper reproducibility](docs/paper-workflow.md) |
 | Lightweight source checks | [GitHub Actions](https://github.com/xlilab/PathoSV/actions/workflows/source-checks.yml) (not full release acceptance) |
 | Changes and third-party credits | [CHANGELOG.md](CHANGELOG.md), [NOTICE.md](NOTICE.md) |
@@ -81,7 +83,7 @@ Xin Li initiated software development; Xin Li and Hong Jiang co-designed and sup
 
 Liu X, Chen Z, Jiang Q, Shen H, Liu H, Wang Z, Li Z, Wu J, Jiang H, Li X. Tissue-specific gene dosage disruption is a key feature and pathogenic mechanism of structural variants in the human genome. *Genome Medicine* 18, 76 (2026). [DOI: 10.1186/s13073-026-01653-7](https://doi.org/10.1186/s13073-026-01653-7).
 
-Please record the software version, revision and resource profile. [CITATION.cff](CITATION.cff) · [MoDs](https://github.com/xlilab/MoDs) · [original study's web service](https://www.biosino.org/pathosv/) (separate service; not the local 0.9.1 workflow).
+Please record the software version, revision and resource profile. [CITATION.cff](CITATION.cff) · [MoDs](https://github.com/xlilab/MoDs) · [original study's web service](https://www.biosino.org/pathosv/) (separate service; not the local 0.10.0 workflow).
 
 Report reproducible software issues without patient data. Contact: lixin@sinh.ac.cn. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 

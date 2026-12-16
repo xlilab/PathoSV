@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# PathoSV 0.9.1 | Local installation and acceptance test. No network or sudo.
+# PathoSV 0.10.0 | Local installation and acceptance test. No network or sudo.
 set -euo pipefail
 umask 077
 export LC_ALL=C
 unset TAR_OPTIONS GZIP CDPATH
-name=PathoSV-0.9.1-linux-x86_64
-digest=15bab9d455b18c8f02960159061a8596fbb1a385754c7424a9da241082410349
-revision=local-sha256-cb2314dddceb66c4348ea3577eabee3012dcb9b9b1beee579cba3a8af13cd691
+name=PathoSV-0.10.0-linux-x86_64
+digest=9828f3c61dab7eac8cc71c0782bd350277fb35950601a051922968e42c3065ba
+revision=local-sha256-73463a57d0761e6cc9c1ae3a8effaba32d8c8b2c8db6ee6c4d5eba1f10c4f7ac
 
 usage() {
-    printf 'Usage: bash install-0.9.1.sh [bundle.tar.gz [new-install-directory]]\n'
+    printf 'Usage: bash install-0.10.0.sh [bundle.tar.gz [new-install-directory]]\n'
     printf 'Default: ./%s.tar.gz into ./%s\n' "$name" "$name"
     printf 'Linux x86-64. Request the offline research bundle from lixin@sinh.ac.cn.\n'
 }
@@ -46,7 +46,7 @@ cp -- "$archive" .bundle.tar.gz
 printf '%s  .bundle.tar.gz\n' "$digest" | sha256sum --check --status -
 tar --no-same-owner -xzf .bundle.tar.gz --strip-components=1
 rm -- .bundle.tar.gz
-[[ $(<RELEASE) == 0.9.1 && $(<REVISION) == "$revision" ]] || fail 'Unexpected version or revision.'
+[[ $(<RELEASE) == 0.10.0 && $(<REVISION) == "$revision" ]] || fail 'Unexpected version or revision.'
 [[ -x bin/self-test ]] || fail 'Choose a filesystem that permits executable files.'
 printf '[3/4] Initializing runtime, checking dependencies and running synthetic FASTQ/BAM tests...\n'
 if ! env -i PATH=/usr/bin:/bin LANG=C ./bin/self-test 2>&1 | tee install.log; then
@@ -60,7 +60,7 @@ for input in from_fastq from_bam; do
 done
 env -i PATH=/usr/bin:/bin LANG=C ./bin/pathosv doctor >>install.log 2>&1 ||
     fail "Final check failed. Inspect $dest/install.log."
-printf 'PASS PathoSV 0.9.1 installed in %s\n' "$dest"
+printf 'PASS PathoSV 0.10.0 installed in %s\n' "$dest"
 printf 'Preview: %s/PathoSV-offline-test/from_fastq/PathoSV_clinical_review.html\n' "$dest"
 printf 'List tissues: %q/bin/pathosv tissues\n' "$dest"
 printf 'Real samples require a matching full GRCh38 reference. See START_HERE.md.\n'

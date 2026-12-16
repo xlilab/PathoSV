@@ -625,7 +625,7 @@ def run(args):
         "assembly": "GRCh38", "tissue": args.tissue, "paper": DOI, "repository": REPOSITORY,
         "maintainer": MAINTAINER, "development_initiator": "Xin Li",
         "source_revision": source_revision(),
-        "release": os.environ.get("PATHOSV_RELEASE", "0.9.1"),
+        "release": os.environ.get("PATHOSV_RELEASE", "0.10.0"),
         "recurrence_profile": clinical_triage.recurrence.VERSION,
         "started_utc": datetime.now(timezone.utc).isoformat(),
         "interpretation": "Research candidate prioritization; review read and segregation evidence.",
@@ -645,13 +645,16 @@ def run(args):
         status["alignment_reference_sha256"] = checksums
         refs = annotation_paths()
         status["annotation_reference_sha256"] = validate_annotation_assets(refs)
-        if args.tissue not in choices(refs["tpm_trans"], 2):
+        if args.tissue != "AUTO" and args.tissue not in choices(refs["tpm_trans"], 2):
             raise ValueError(f"Unrecognized tissue: {args.tissue!r}. Run 'pathosv tissues' and copy an exact name.")
         status["tissue_mapping"] = tissue_map.resolve(args.tissue, choices(refs["mods"],1))
         use_mods = bool(status["tissue_mapping"]["mods"])
         status["mods"] = "annotated" if use_mods else "tissue_not_in_reference"
         samtools = tool("samtools")
         config_manta = Path(tool("configManta.py")).resolve()
+        if args.tissue == "AUTO":
+            status["mods"] = "per_tissue_in_reverse"
+            status["tissue_mapping"] = {"expression": "AUTO", "mods": "", "match": "per_tissue"}
         convert_inv = input_file(config_manta.parent.parent / "libexec/convertInversion.py")
         status["tools"] = {
             "samtools": subprocess.check_output([samtools, "--version"], text=True).splitlines()[0],
@@ -744,6 +747,10 @@ def run(args):
         status["report_visuals"] = review_visual.render(
             output, status, status["clinical_review"], refs["exon"].parent
         )
+        if args.tissue == "AUTO" or not (case["disease"] or case["hpo"]):
+            begin("reverse", "Ranking tissue expression and gene-disease hypotheses offline.")
+            from src import reverse
+            status["reverse"] = reverse.run(output, annotated, case, status, refs, (bam,samtools,fasta,"chr"))
         summary = [
             "PathoSV",
             MAINTAINER,
@@ -771,6 +778,11 @@ def run(args):
             "Method and citation: " + DOI,
             "Code and issue reporting: " + REPOSITORY,
         ]
+        if "reverse" in status:
+            if args.tissue == "AUTO":
+                summary = [x for x in summary if not x.startswith(("Legacy TDR", "Unique candidate", "Large candidate", "Prioritization rule"))]
+                summary.append("AUTO: single-tissue TDR tables are intentionally empty. See reverse_tissues.tsv.")
+            summary.append("Research Top 3 (not clinical tiers): " + str(status["reverse"]["research_count"]) + " / research_top3.tsv")
         (output / "PathoSV_summary.txt").write_text("\n".join(summary) + "\n", encoding="utf-8")
         status.update(status="complete", stage="complete", counts=counts, output_schema_version=12, outputs={"locus_review":"locus_review.tsv","core_del_review":"core_del_review.tsv","coding_review":"coding_review.tsv",
             "integrated_candidates":"integrated_candidates.tsv", "dual_windows":"dual_windows.tsv","rd_segments":"rd_segments.tsv","rd_calibration":"rd_calibration.tsv","rd_controls":"rd_controls.tsv","recurrent_review":"recurrent_review.tsv",
@@ -786,6 +798,9 @@ def run(args):
             "legacy_prioritized_candidates": "prioritized_candidates.tsv",
             "annotation": annotated.name, "background_match_counts": MATCH_COUNTS,
         })
+        if "reverse" in status:
+            status["outputs"].update(reverse.FILES)
+            status["output_schema_version"] = 14
         status["large_event_review_min_bp"] = LARGE_EVENT_BP
     except (Exception, KeyboardInterrupt) as exc:
         status.update(status="failed", error=str(exc) or type(exc).__name__)
@@ -794,11 +809,12 @@ def run(args):
     finally:
         status["finished_utc"] = datetime.now(timezone.utc).isoformat()
         put_json(state, status)
-    print(
-        f"PathoSV complete. Candidate SVs: {counts['tdr_prioritized_svs']}. "
-        f"Unique SV–gene pairs: {counts['tdr_prioritized_sv_gene_pairs']}. Report: {output / clinical_triage.REPORT}",
-        file=sys.stderr,
-    )
+    if args.tissue == "AUTO":
+        result = f"Research Top 3: {status['reverse']['research_count']}. Profiles: {status['reverse']['profiles']}."
+    else:
+        result = (f"Candidate SVs: {counts['tdr_prioritized_svs']}. "
+                  f"Unique SV–gene pairs: {counts['tdr_prioritized_sv_gene_pairs']}.")
+    print(f"PathoSV complete. {result} Report: {output / clinical_triage.REPORT}", file=sys.stderr)
     print(state)
 
 
@@ -828,7 +844,7 @@ def main():
     analysis = commands.add_parser(
         "run", help="Call and prioritize SVs from reads or a BAM.",
         usage="%(prog)s (--reads R1 R2 | --bam BAM) --sample SAMPLE --reference JSON "
-              "--tissue TISSUE --output OUTPUT [options]",
+              "[--tissue TISSUE] --output OUTPUT [options]",
         description="Run one sample with paired FASTQ or a coordinate-sorted WGS BAM. " + REFERENCE_SETUP,
     )
     inputs = analysis.add_mutually_exclusive_group(required=True)
@@ -836,7 +852,7 @@ def main():
     inputs.add_argument("--bam", help="Coordinate-sorted, single-sample WGS BAM aligned to the prepared FASTA.")
     analysis.add_argument("--sample", required=True, help="Non-identifying sample alias.")
     analysis.add_argument("--reference", help="GRCh38 reference.json generated by prepare-reference (required).")
-    analysis.add_argument("--tissue", required=True, help="An exact name from 'pathosv tissues', e.g. Retina.")
+    analysis.add_argument("--tissue", default="AUTO", help="Omit for a 55-tissue exploratory scan, or supply an exact name from 'pathosv tissues', e.g. Retina.")
     analysis.add_argument("--output", required=True, help="New directory for this run.")
     analysis.add_argument("--threads", type=int, default=8)
     analysis.add_argument("--memory-gb", type=int, default=16, help="Manta local scheduler memory.")

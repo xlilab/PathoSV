@@ -1,8 +1,10 @@
-# PathoSV 0.9.1
+# PathoSV 0.10.0
 
-**Research distribution · Linux x86-64 · GRCh38 · 15 December 2026**
 
-[中文部署与验收](../START_HERE.md) · [Citation](../CITATION.cff) · [Data and software credits](../NOTICE.md)
+Omit --tissue to explore expression across 55 reference tissues. Read REVERSE.md for thresholds and limits.
+**Research distribution · Linux x86-64 · GRCh38 · 16 December 2026**
+
+[中文部署与验收](START_HERE.md) · [Citation](CITATION.cff) · [Data and software credits](NOTICE.md)
 
 For research use only. Independent clinical performance has not been established. An empty table does not rule out disease.
 
@@ -23,9 +25,9 @@ The research workflow takes either paired-end short-read WGS FASTQs or an existi
 The institution's technical team can use the prebuilt Linux x86-64 bundle distributed by the Xin Li Lab. Extract the archive to its final location, initialize it once, and configure the institution's validated PathoSV annotation directory and GRCh38 reference. A downloaded archive can be checked with its matching SHA-256 file.
 
 ```sh
-sha256sum -c PathoSV-0.9.1-linux-x86_64.tar.gz.sha256
-tar -xzf PathoSV-0.9.1-linux-x86_64.tar.gz
-cd PathoSV-0.9.1-linux-x86_64
+sha256sum -c PathoSV-0.10.0-linux-x86_64.tar.gz.sha256
+tar -xzf PathoSV-0.10.0-linux-x86_64.tar.gz
+cd PathoSV-0.10.0-linux-x86_64
 env -i PATH=/usr/bin:/bin LANG=C ./bin/self-test
 export PATHOSV_ANNOTATION_DIR="$PWD/app/ref_dir"
 ./bin/pathosv doctor
@@ -308,7 +310,7 @@ The distribution has no GTEx raw-call index, carrier bitmaps or private evidence
 
 The automated caller is Manta 1.6.0. Consult the original study for additional methods used in the publication. The ClinVar snapshot is dated October 2024. Review current evidence and conflicting interpretations before follow-up. Clinical sensitivity, specificity and diagnostic yield are unknown.
 
-### Review report in 0.9.1
+### Review report in 0.10.0
 
 Open PathoSV_clinical_review.html in a local browser. Use the top links for
 individual candidates or the complete original evidence and appendices.

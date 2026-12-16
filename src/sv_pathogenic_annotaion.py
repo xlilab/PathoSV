@@ -57,7 +57,7 @@ sv_info["IND"] = sv_info["CHROM"].str.cat([sv_info["START"].astype("str"), sv_in
 output_prefix = args.output_prefix
 select_tissue = args.tissue
 
-if select_tissue != "None":
+if select_tissue not in {"None", "AUTO"}:
     if args.tpm_trans != "None":
         transcript_tpm = pd.read_table(args.tpm_trans, usecols=["ENSG", "ENST", select_tissue], low_memory=False)
     else:
@@ -183,7 +183,19 @@ for position, column in enumerate(("ClinVar_match_status", "ClinVar_matches")):
 
 
 # add tpm annotation
-if select_tissue != "None":
+if select_tissue == "AUTO":
+    # No patient tissue. Keep structural evidence, never feed a reference
+    # maximum into the single-tissue clinical or legacy TDR tables.
+    auto = result_df.copy()
+    auto.loc[auto.Consequence.str.contains("exon"), "Consequence"] = "Overlap exon"
+    auto = auto.drop(columns=["ENST", "TRANS_TYPE"])
+    auto = auto.sort_values("MANE", kind="stable").drop_duplicates(
+        ["IND", "Call_ID", "ENSG", "Consequence"]).sort_index()
+    for field in ("Sum_truncated_trascript_TPM", "Gene_TPM", "TDR", "TDR_raw",
+                  "Top_truncated_trascript_TPM_rank"):
+        auto[field] = "-"
+    auto.to_csv(output_prefix + "_AUTO_transcriptom_annotation.txt", sep="\t", index=False)
+elif select_tissue != "None":
     result_df_tpm = pd.merge(left=result_df, right=transcript_tpm[["ENST", select_tissue]], on="ENST", how="left")
 
     result_df_tpm.loc[result_df_tpm.Consequence.str.contains("exon"),"Consequence"] = "Overlap exon"

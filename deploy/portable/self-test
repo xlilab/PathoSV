@@ -20,4 +20,6 @@ export PYTHONNOUSERSITE=1 OPENBLAS_NUM_THREADS=1
 unset PYTHONPATH PYTHONHOME PYTHONOPTIMIZE
 PYTHONPATH="$root/app" "$root/runtime/bin/python" "$root/self-test/test_sv_depth.py"
 PYTHONPATH="$root/app" "$root/runtime/bin/python" -m unittest discover -s "$root/self-test" -p test_clinical_triage.py
-exec "$root/runtime/bin/python" "$root/self-test/verify.py" "$work"
+"$root/runtime/bin/python" "$root/self-test/verify.py" "$work"
+PYTHONPATH="$root/app" "$root/runtime/bin/python" -m unittest discover -s "$root/self-test" -p "test_*.py"
+exec "$root/runtime/bin/python" "$root/self-test/auto_check.py" "$work"

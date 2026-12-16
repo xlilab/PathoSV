@@ -92,6 +92,9 @@ def read_case(path, knowledge=None):
                     if context_relevance(context,e) in ("disease_match","disease_group") or len(set(e["hpo"]) & set(context["hpo"]))>=2}
             context["_signals"]=signals
             context["_extra"]={g:v for g,v in extra.items() if g not in direct}
+        # Keep a separate index for exploration, outside patient evidence.
+        context["_reverse_panel"] = package_context["panel"]
+        context["_reverse_groups"] = groups
         context["panel"] += selected
         context["reviewed_variants"] += package_context["reviewed_variants"]
         context["knowledge"] = {key: package[key] for key in ("version", "source", "license")}
