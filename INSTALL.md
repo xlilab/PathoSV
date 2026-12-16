@@ -1,10 +1,8 @@
 # PathoSV 0.10.0 安装与验收
 
-
 Linux x86-64 · GRCh38 · 单样本胚系短读长全基因组测序 · 科研用途
 
-
-若没有组织或疾病信息，可省略 --tissue 和 --clinical-context。见 [探索排序及复核规则](REVERSE.md)。随附完整离线包时，直接使用本地文件。
+若没有组织或疾病信息，可省略 --tissue 和 --clinical-context。见 [探索排序及复核规则](docs/REVERSE.md)。随附完整离线包时，直接使用本地文件。
 
 | 你的目标 | 准备材料 | 操作 |
 |---|---|---|
@@ -131,7 +129,7 @@ ref=/data/reference/GRCh38
 
 **版本提示**　GitHub 自动生成的 v0.10.0 Source code ZIP、tar.gz 及该标签的克隆缺少 `src/background_signal.py`。旧脚本在导入资源前先检查该文件，因此直接使用这三种来源会报错。完整运行包和上述专用源码包均包含此文件。历史标签保持原样。
 
-脚本检查版本并在新工作目录内导入 18 项资源，执行源码测试和合成 FASTQ/BAM 验收。完成时显示 `PASS PathoSV 0.10.0 source verification`。默认输出为 PathoSV-source-test，可用第三个参数指定新目录。无需修改源码树或另装两套 Python。自行配置环境的开发者可参考 [SOURCE_SETUP.md](SOURCE_SETUP.md)。
+脚本检查版本并在新工作目录内导入 18 项资源，执行源码测试和合成 FASTQ/BAM 验收。完成时显示 `PASS PathoSV 0.10.0 source verification`。默认输出为 PathoSV-source-test，可用第三个参数指定新目录。无需修改源码树或另装两套 Python。自行配置环境的开发者可参考 [SOURCE_SETUP.md](docs/SOURCE_SETUP.md)。
 
 ## 常见问题
 

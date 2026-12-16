@@ -1,7 +1,7 @@
 # PathoSV 0.10.0
 
 
-Omit --tissue to explore expression across 55 reference tissues. Read REVERSE.md for thresholds and limits.
+Omit --tissue to explore expression across 55 reference tissues. Read [REVERSE.md](REVERSE.md) for thresholds and limits.
 **Research distribution · Linux x86-64 · GRCh38 · 16 December 2026**
 
 [中文部署与验收](../INSTALL.md) · [Citation](../CITATION.cff) · [Data and software credits](../NOTICE.md)

@@ -6,8 +6,9 @@ on:
     paths:
       - '.github/workflows/offline-release.yml'
       - 'RELEASE'
-      - 'install-*.sh'
-      - 'verify-source-*.sh'
+      - 'deploy/install-*.sh'
+      - 'deploy/verify-source-*.sh'
+      - 'deploy/*.tar.gz.sha256'
 permissions:
   contents: read
 jobs:
@@ -49,6 +50,9 @@ jobs:
           done < release.sha256
           sha256sum --strict -c release.sha256
           sha256sum --strict -c CHECKS.sha256 installers.sha256 *.tar.gz.sha256
+          for file in "install-$version.sh" "verify-source-$version.sh" "PathoSV-$version-linux-x86_64.tar.gz.sha256"; do
+            cmp "$GITHUB_WORKSPACE/deploy/$file" "$file"
+          done
           tar -xzf "PathoSV-$version-source.tar.gz"
           bash "install-$version.sh"
           runtime="PathoSV-$version-linux-x86_64"

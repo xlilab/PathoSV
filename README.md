@@ -8,21 +8,21 @@ Xin Li Lab · Shanghai Institute of Nutrition and Health, Chinese Academy of Sci
 [![License](https://img.shields.io/badge/code-GPL--3.0-blue)](LICENSE)
 [![Article](https://img.shields.io/badge/article-Genome%20Medicine%202026-blue)](https://doi.org/10.1186/s13073-026-01653-7)
 
-## Download PathoSV 0.10.0 · 完整离线包
+## Download · Linux x86-64
 
-**[Download the full Linux x86-64 bundle · 348.7 MiB](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/PathoSV-0.10.0-linux-x86_64.tar.gz)**  ·  **[Installer](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/install-0.10.0.sh)**  ·  [SHA-256](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/PathoSV-0.10.0-linux-x86_64.tar.gz.sha256)  ·  [中文安装与验收](INSTALL.md)
+**[1. Full bundle · 完整离线包 · 348.7 MiB](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/PathoSV-0.10.0-linux-x86_64.tar.gz)**　 **[2. Installer · 安装脚本](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/install-0.10.0.sh)**
 
-The bundle includes the runtime, SV caller, pinned annotations, expression data and synthetic tests. Real samples require your own matching GRCh38 reference. For single-sample germline short-read WGS research only.
-
-下载上方完整运行包和安装脚本，放在同一个新目录，在 Linux x86-64 上执行下方命令。安装和合成测试无需联网。GitHub 的绿色 **Code → Download ZIP** 和 **Source code** 仅提供源码。
+Save both files in a new directory and run the command below. The installer verifies the bundle and tests synthetic FASTQ and BAM inputs offline.
 
 ```bash
 bash install-0.10.0.sh
 ```
 
-The installer checks the archive digest, initializes a new directory and tests paired FASTQ and BAM input. Look for `PASS PathoSV 0.10.0 installed`. No sudo, Conda or system Python is required.
+日常安装只需上方两个文件。无需联网、sudo 或预装 Python。看到 `PASS PathoSV 0.10.0 installed` 即完成验收。单文件传输请看[包内自检](INSTALL.md#single)。
 
-[Single-archive installation](INSTALL.md#single) · [All release assets](https://github.com/xlilab/PathoSV/releases/tag/v0.10.0) · [Source verification](INSTALL.md#source)
+[中文安装指南](INSTALL.md) · [SHA-256](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/PathoSV-0.10.0-linux-x86_64.tar.gz.sha256) · [Synthetic example](examples/synthetic-report/README.md)
+
+For single-sample germline short-read WGS research. The runtime, caller, annotations and expression tables are bundled. Supply the matching GRCh38 reference for your own data.
 
 ## How PathoSV works
 
@@ -34,7 +34,7 @@ PathoSV estimates the fraction of a gene's tissue-specific transcript output dis
 
 ## Analyze a sample
 
-Omit `--tissue` to scan 55 reference sources. [Research shortlist](REVERSE.md) covers frequency, retrocopy and breakpoint checks. Read `research_screen.tsv` alongside `research_top3.tsv`. Clinical interpretation requires separate evidence.
+Omit `--tissue` to scan 55 reference sources. [Research shortlist](docs/REVERSE.md) covers frequency, retrocopy and breakpoint checks. Read `research_screen.tsv` alongside `research_top3.tsv`. Clinical interpretation requires separate evidence.
 
 Use the matching full chr-prefixed GRCh38 FASTA and indexes. Prepare a reference manifest and verify it before analysis. See [reference preparation](INSTALL.md#reference) for the exact procedure.
 
@@ -72,14 +72,14 @@ First verify `status=complete` in run.json. The installed synthetic report is av
 |---|---|
 | Install and troubleshoot | [INSTALL.md](INSTALL.md) |
 | Frozen release and checksums | [v0.10.0](https://github.com/xlilab/PathoSV/releases/tag/v0.10.0) |
-| Source environment and resources | [SOURCE_SETUP.md](SOURCE_SETUP.md), [verify the exact release](INSTALL.md#source) |
+| Source environment and resources | [SOURCE_SETUP.md](docs/SOURCE_SETUP.md), [verify the exact release](INSTALL.md#source) |
 | Method, validation and limitations | [Validation and interpretation](docs/validation.md), [technical reference](docs/linux-usage.md) |
 | Original published workflow and data | [Paper reproducibility](docs/paper-workflow.md) |
 | Full download and installation tests | [Offline release verification](https://github.com/xlilab/PathoSV/actions/workflows/offline-release.yml) |
 | Lightweight source checks | [GitHub Actions](https://github.com/xlilab/PathoSV/actions/workflows/source-checks.yml) (not full release acceptance) |
 | Changes and third-party credits | [CHANGELOG.md](CHANGELOG.md), [NOTICE.md](NOTICE.md) |
 
-The source checkout contains the unified CLI, scientific modules, deployment helpers, tests and resource manifests. The current work tree omits large historical research data and runtime resources. For 0.10.0 source verification, use the [maintainer-supplied archive](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/PathoSV-0.10.0-source.tar.gz). GitHub’s automatic v0.10.0 source archives omit `src/background_signal.py`, which the frozen verifier checks before staging resources.
+For 0.10.0 source verification, use the [maintainer-supplied archive](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/PathoSV-0.10.0-source.tar.gz). GitHub’s automatic v0.10.0 source archives omit `src/background_signal.py`, which the frozen verifier checks before staging resources.
 
 ## Citation and support
 
@@ -89,6 +89,6 @@ Liu X, Chen Z, Jiang Q, Shen H, Liu H, Wang Z, Li Z, Wu J, Jiang H, Li X. Tissue
 
 Please record the software version, revision and resource profile. [CITATION.cff](CITATION.cff) · [MoDs](https://github.com/xlilab/MoDs) · [original study's web service](https://www.biosino.org/pathosv/) (separate service; not the local 0.10.0 workflow).
 
-Report reproducible software issues without patient data. Contact: lixin@sinh.ac.cn. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+Report reproducible software issues without patient data. Contact: lixin@sinh.ac.cn. See [CONTRIBUTING.md](.github/CONTRIBUTING.md) and [SECURITY.md](.github/SECURITY.md).
 
 **Research use only.** Independent clinical performance has not been established. Third-party resources remain subject to their respective terms.

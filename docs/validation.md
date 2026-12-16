@@ -2,7 +2,7 @@
 
 ## Version and acceptance
 
-PathoSV 0.10.0 has a Linux archive of 365,586,706 bytes with SHA-256 9828f3c61dab7eac8cc71c0782bd350277fb35950601a051922968e42c3065ba. Use the local archive and matched installer. See [the research screen](../REVERSE.md) for the extra checks and archived reference limitations.
+PathoSV 0.10.0 has a Linux archive of 365,586,706 bytes with SHA-256 9828f3c61dab7eac8cc71c0782bd350277fb35950601a051922968e42c3065ba. Use the local archive and matched installer. See [the research screen](REVERSE.md) for the extra checks and archived reference limitations.
 
 The full test suite includes 81 tests. Clean installation also checks paired synthetic FASTQ and BAM inputs with and without a tissue. These tests evaluate reproducibility and software behavior. No clinical accuracy is inferred.
 

@@ -20,6 +20,6 @@ Values are rounded to three decimals. AUTO selects a reference source for review
 - Confirm `status=complete` in each `run.json`.
 - Compare `research_top3.tsv` across FASTQ and BAM within each mode. The two files in each pair should match byte for byte.
 - Inspect `reverse_tissues.tsv` for 55 reference sources. In AUTO, `candidate_svs.tsv` contains just its header. The ranked research lead is in `research_top3.tsv`.
-- Use the [research screen](../../REVERSE.md) and [validation notes](../../docs/validation.md) to interpret the evidence. This fixture checks software behavior only.
+- Use the [research screen](../../docs/REVERSE.md) and [validation notes](../../docs/validation.md) to interpret the evidence. This fixture checks software behavior only.
 
 [Historical v0.9.0 example](https://github.com/xlilab/PathoSV/blob/v0.10.0/examples/synthetic-report/README.md)
