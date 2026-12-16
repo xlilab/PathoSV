@@ -64,7 +64,7 @@ Open **PathoSV_clinical_review.html** locally to inspect each candidate, switch 
 
 First verify `status=complete` in run.json. The installed synthetic report is available under `PathoSV-offline-test/from_fastq/PathoSV_clinical_review.html`. A completed run or empty candidate table is not a clinical diagnosis or exclusion.
 
-[View the historical v0.9.0 synthetic example](examples/synthetic-report/README.md) — a compact, field-level preview of an actual synthetic acceptance run, without patient data.
+[Compare AUTO and Retina in the 0.10.0 synthetic example](examples/synthetic-report/README.md) — a compact, field-level preview of an actual synthetic acceptance run, without patient data.
 
 ## Documentation and reproducibility
 

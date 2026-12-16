@@ -1,42 +1,25 @@
-# Synthetic result example
+# Synthetic acceptance example · PathoSV 0.10.0
 
-**PathoSV v0.9.0 · Synthetic01 · Retina · GRCh38 regional test fixture**
+The [complete Linux bundle](https://github.com/xlilab/PathoSV/releases/download/v0.10.0/PathoSV-0.10.0-linux-x86_64.tar.gz) includes a small regional reference and synthetic reads. [Install and run the self-test](../../INSTALL.md) to generate the reports below. No patient data or full GRCh38 download is needed for this example.
 
-This is a deliberately limited preview derived from the actual regional FASTQ/BAM acceptance test of the v0.9.0 scientific source (frozen commit `7aef3c483715ae36527711deb143720a2b405764`). The two input modes completed and the 26 acceptance tables were identical. The reads and test variants are synthetic; this is not a patient report or an assessment of whole-genome performance.
+## What to look for
 
-## Run overview
+Open `PathoSV-offline-test/auto_fastq/PathoSV_clinical_review.html` inside the default installation. Look for **科研探索 Top 3** and compare the first research lead with the specified-tissue run in `from_fastq/`. In this fixture both modes produce **one research lead and zero primary clinical entries**. The same synthetic event is evaluated against different reference expression profiles.
 
-| Field | Observed value |
-|---|---|
-| Status | complete |
-| Records after inversion conversion | 5 |
-| Eligible SVs | 4 |
-| Rare-screened SVs | 4 |
-| TDR-prioritized SVs | 3 |
-| Unique TDR-prioritized SV–gene pairs | 3 |
-| Tissue | Retina |
-| Additional raw recurrence profile | GRCh38-Manta-1KG-20261214 |
+| Input | Output folder | First research lead | Reference source | Affected / total TPM | TDR |
+|---|---|---|---|---:|---:|
+| FASTQ · AUTO | `auto_fastq/` | ATAD3A | Cells-Cultured_fibroblasts | 30.133 / 34.281 | 0.879 |
+| BAM · AUTO | `auto_bam/` | ATAD3A | Cells-Cultured_fibroblasts | 30.133 / 34.281 | 0.879 |
+| FASTQ · Retina | `from_fastq/` | ATAD3A | Retina | 1.708 / 2.945 | 0.580 |
+| BAM · Retina | `from_bam/` | ATAD3A | Retina | 1.708 / 2.945 | 0.580 |
 
-## Event-level preview
+Values are rounded to three decimals. AUTO selects a reference source for review. It does not infer the sample tissue or diagnose a disease.
 
-Selected columns of `candidate_svs.tsv`; TDR rounded to three decimal places for display. Row labels below are explanatory, not variant identifiers.
+## Verify the output
 
-| Event type | Maximum TDR | Technical tier | Background match | AF |
-|---|---:|---|---|---|
-| INV | 0.999 | exploratory | no_match (0 records) | unknown |
-| DEL | 0.580 | high_confidence | no_match (0 records) | unknown |
-| DUP | 0.375 | high_confidence | no_match (0 records) | unknown |
+- Confirm `status=complete` in each `run.json`.
+- Compare `research_top3.tsv` across FASTQ and BAM within each mode. The two files in each pair should match byte for byte.
+- Inspect `reverse_tissues.tsv` for 55 reference sources. In AUTO, `candidate_svs.tsv` contains just its header. The ranked research lead is in `research_top3.tsv`.
+- Use the [research screen](../../REVERSE.md) and [validation notes](../../docs/validation.md) to interpret the evidence. This fixture checks software behavior only.
 
-A high TDR is not itself evidence of pathogenicity. Technical credibility and tissue-level dosage effects are separate. All three shown records belong to the standard review group. In this synthetic run, no patient phenotype context was provided. No patient-specific inference can be made. The additional GTEx raw recurrence field is unassessed; lack of a background match is not a measured frequency of zero.
-
-## View the full local reports
-
-Install the official [v0.9.0 Linux bundle](https://github.com/xlilab/PathoSV/releases/tag/v0.9.0) following [INSTALL.md](../../INSTALL.md). The installer generates:
-
-- `PathoSV-offline-test/from_fastq/PathoSV_clinical_review.html` — patient-context research review.
-- `PathoSV-offline-test/from_fastq/PathoSV_report.html` — technical evidence and candidate review.
-- `PathoSV-offline-test/from_fastq/run.json` — provenance and completion record.
-
-The corresponding BAM results are in `from_bam/`. This public preview deliberately omits coordinates, gene identifiers, source-resource records, raw reads, internal paths and detailed clinical knowledge. It does not redistribute the full output files or databases.
-
-See [validation and limitations](../../docs/validation.md).
+[Historical v0.9.0 example](https://github.com/xlilab/PathoSV/blob/v0.10.0/examples/synthetic-report/README.md)

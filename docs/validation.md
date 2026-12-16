@@ -23,6 +23,6 @@ Use the [technical documentation](linux-usage.md) for detailed output fields and
 
 The lightweight CI verifies CODE.sha256, checks Python and Bash syntax and runs 18 resource-independent regression tests (read-depth QC, paired-depth evidence, calibration, ploidy boundaries, coding overlap and conservative review routing). It uses no patient data, reference downloads, packed runtime or annotation database. It does not replace the full 81-test and synthetic FASTQ/BAM release acceptance.
 
-[Historical v0.9.0 synthetic output preview](../examples/synthetic-report/README.md).
+[0.10.0 synthetic output preview](../examples/synthetic-report/README.md).
 
 [Offline release verification](https://github.com/xlilab/PathoSV/actions/workflows/offline-release.yml) downloads the 15 pinned v0.10.0 assets, checks their digests and installs the runtime. It verifies both the dedicated source archive and the current checkout against that runtime. It runs on changes to the release workflow, version or install scripts, and can be launched manually.
